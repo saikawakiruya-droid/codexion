@@ -8,3 +8,7 @@ test/test_parse_args
 
 # scratch drafts (cc_space rule)
 _tmp/
+
+# object files and test builds
+obj/
+test/build/
