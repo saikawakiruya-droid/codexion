@@ -16,11 +16,8 @@ static int	check_coder(t_sim *s, t_coder *c, int *done)
 	count = c->compiles;
 	now = now_us();
 	pthread_mutex_unlock(&c->state_mtx);
-	if (now - last > (long long)s->p.t_burn * 1000LL)
-	{
-		log_burnout(c);
+	if (now - last > (long long)s->p.t_burn * 1000LL && log_burnout(c))
 		return (1);
-	}
 	if (count < s->p.required)
 		*done = 0;
 	return (0);

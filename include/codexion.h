@@ -7,14 +7,6 @@
 # define SCHED_FIFO_MODE 0
 # define SCHED_EDF_MODE 1
 
-/*
-** Tolerance (microseconds) used when deciding whether a later / less
-** urgent request may use a free dongle without delaying a more urgent
-** neighbour: delays below the subject's time resolution (1 ms) are
-** treated as "no delay".
-*/
-# define BACKFILL_TOL_US 1000
-
 /* Polling period of the monitor thread (microseconds). */
 # define MONITOR_PERIOD_US 500
 
@@ -125,7 +117,7 @@ void		wait_stop(t_coder *c);
 int			sim_stopped(t_sim *s);
 void		sim_set_stop(t_sim *s);
 void		log_state(t_coder *c, const char *msg);
-void		log_burnout(t_coder *c);
+int			log_burnout(t_coder *c);
 long long	log_take(t_coder *c);
 
 /* heap.c, heap_ops.c */
@@ -135,8 +127,7 @@ int			heap_push(t_heap *h, t_req r);
 void		heap_remove(t_heap *h, int id);
 int			heap_top_id(t_heap *h);
 
-/* window.c */
-int			dongle_window(t_coder *c, int *ids);
+/* dongle.c */
 void		lock_dongles(t_sim *s, int *ids, int cnt);
 void		unlock_dongles(t_sim *s, int *ids, int cnt);
 void		notify_neighbours(t_coder *c);

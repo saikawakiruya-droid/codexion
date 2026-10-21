@@ -17,7 +17,7 @@ SRCS		= main.c \
 			  log.c \
 			  heap.c \
 			  heap_ops.c \
-			  window.c \
+			  dongle.c \
 			  request.c \
 			  acquire.c \
 			  coder.c \

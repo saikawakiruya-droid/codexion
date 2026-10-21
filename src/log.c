@@ -58,19 +58,34 @@ void	log_state(t_coder *c, const char *msg)
 }
 
 /*
-** Atomically stops the simulation and prints the burnout line. Because
-** every other log line checks `stop` under the same mutex, this is
-** guaranteed to be the last line of output.
+** Called by the monitor when coder c looks overdue. The deadline is checked
+** again inside the sim_mtx section, because the coder may have printed
+** "is compiling" (and saved its new compile start, see log_take) in the
+** meantime. If it is still overdue, the simulation is stopped and the
+** burnout printed atomically: since every other log line checks `stop`
+** under the same mutex, this is guaranteed to be the last line.
+** Returns 1 if the coder burned out.
 */
-void	log_burnout(t_coder *c)
+int	log_burnout(t_coder *c)
 {
+	long long	last;
+	long long	now;
+	int			burned;
+
+	burned = 0;
 	pthread_mutex_lock(&c->sim->sim_mtx);
-	if (!c->sim->stop)
+	pthread_mutex_lock(&c->state_mtx);
+	last = c->last_start;
+	pthread_mutex_unlock(&c->state_mtx);
+	now = now_us();
+	if (!c->sim->stop && now - last > (long long)c->sim->p.t_burn * 1000LL)
 	{
 		c->sim->stop = 1;
-		write_line(c->sim, now_us(), c->idx + 1, "burned out");
+		write_line(c->sim, now, c->idx + 1, "burned out");
+		burned = 1;
 	}
 	pthread_mutex_unlock(&c->sim->sim_mtx);
+	return (burned);
 }
 
 /*
