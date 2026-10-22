@@ -95,7 +95,7 @@ An independent test suite lives in `test/` (see `test/README.md`):
   which creates them, opens a start gate, joins them and frees everything.
 * **Dongles**: each dongle has a mutex protecting its state: `held`,
   `avail_at` (release time + cooldown) and a **binary min-heap** of waiting
-  requests (`src/heap.c`, `src/heap_ops.c`).
+  requests (`src/dongle/heap.c`, `src/dongle/heap_ops.c`).
 * **Requests**: a coder that wants to compile posts one request, with one
   priority, into the queues of both of its dongles. The priority is
   * `edf`: the burnout deadline `last_compile_start + time_to_burnout`;

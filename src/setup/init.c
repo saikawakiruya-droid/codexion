@@ -1,4 +1,3 @@
-#include <stdlib.h>
 #include "codexion.h"
 
 static void	fill_one(t_sim *s, int i)

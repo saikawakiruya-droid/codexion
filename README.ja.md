@@ -91,7 +91,7 @@ burnout の報告が使うのと同じ mutex を持ったまま行うので、�
   開始ゲートを開け、join して全てを解放するメインスレッド。
 * **ドングル**: 各ドングルは mutex で状態を保護する: `held`、`avail_at`
   (解放時刻 + クールダウン)、待ちリクエストの**二分最小ヒープ**
-  (`src/heap.c`、`src/heap_ops.c`)。
+  (`src/dongle/heap.c`、`src/dongle/heap_ops.c`)。
 * **リクエスト**: compile したいコーダーは、同じ優先度のリクエストを自分の
   2本のドングルの待ち行列に1つずつ入れる。優先度は
   * `edf`: burnout 期限 `last_compile_start + time_to_burnout`;

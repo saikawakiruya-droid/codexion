@@ -23,7 +23,7 @@
 #### Acceptance Criteria
 1. If 引数の個数が8個でない, the Codexion program shall 使い方を含む1行のエラー(`Error: invalid arguments (usage: ...)`)を標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
 2. If 数値引数のいずれかが、空文字である・数字(`0`〜`9`)以外の文字を含む(符号 `+`/`-`、前後の空白、小数点、`0x` などの表記を含む)・`int` の範囲を超える, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
-   - **[要確認]** 先頭の `+`(例: `+4`)は、`docs/decisions.md` 2026-09-10 決定4 では「許容」と決めていたが、作り直し版の実装(`src/parse.c`)・README・テスト(`test/test_args.sh`)は拒否する。本書は実装に合わせて拒否と記載した。
+   - **[要確認]** 先頭の `+`(例: `+4`)は、`docs/decisions.md` 2026-09-10 決定4 では「許容」と決めていたが、作り直し版の実装(`src/setup/parse.c`)・README・テスト(`test/test_args.sh`)は拒否する。本書は実装に合わせて拒否と記載した。
 3. If `number_of_coders` が0である, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
 4. If `scheduler` が小文字の `fifo` または `edf` と完全一致しない, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
 5. When `number_of_coders` 以外の数値引数(`time_to_burnout`・`time_to_compile`・`time_to_debug`・`time_to_refactor`・`number_of_compiles_required`・`dongle_cooldown`)に0が与えられた, the Codexion program shall その値を有効な入力として受け付ける(0 のときの挙動は 5.6・7.2 を参照)
@@ -55,7 +55,7 @@
 6. When ドングルが解放された, the Codexion program shall そのドングルを解放時刻から `dongle_cooldown` ミリ秒が経過するまでどのコーダーにも取得させない
 7. If 全コーダーが同時にドングルを要求した, the Codexion program shall 全コーダーが待ち続けて停止する状態(デッドロック)に陥らない
 8. Where `number_of_coders` が1である, the Codexion program shall そのコーダーに1個のドングルを取得させて `has taken a dongle` を1行出力し、2個目は得られないまま `time_to_burnout` の経過で burnout させる
-   - **[要確認]** 1人ケースで `has taken a dongle` を出すかは未決(`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)。2人以上は2個同時取得なので、モデルに合わせるなら「何も取らずに burnout」になる。本書は現在の実装(`src/coder.c` の `lone_coder`)どおり1行出す形で記載した。
+   - **[要確認]** 1人ケースで `has taken a dongle` を出すかは未決(`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)。2人以上は2個同時取得なので、モデルに合わせるなら「何も取らずに burnout」になる。本書は現在の実装(`src/thread/coder.c` の `lone_coder`)どおり1行出す形で記載した。
 
 ### Requirement 4: スケジューリング(各ドングルによる裁定)
 **Objective:** As a 評価者, I want 同じドングルへの競合が指定ポリシーで決定的に裁定され、edf で飢餓が起きないこと, so that 公平性とライブネスを確認できる

@@ -11,49 +11,49 @@
 - [x] 1.2 Makefile を作る(`obj/` への分割コンパイル、ヘッダと Makefile を依存に含める)
   - `make` を2回実行して2回目に何もビルドされない
   - _Requirements: 8.1, 8.2_
-- [x] 1.3 引数検証とエラー表示を実装する(`src/parse.c`, `src/main.c`)
+- [x] 1.3 引数検証とエラー表示を実装する(`src/setup/parse.c`, `src/main.c`)
   - 数字だけの列・`int` 範囲・`number_of_coders >= 1`・scheduler 完全一致。不正時は stderr 1行、stdout なし、終了コード1
   - `test/test_args.sh` が全件 pass
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
 
 - [x] 2. コア: 時刻・イベント・ログ・ヒープ
-- [x] 2.1 µs の時刻と独自イベント、停止で中断する sleep を実装する(`src/time.c`, `src/event.c`)
+- [x] 2.1 µs の時刻と独自イベント、停止で中断する sleep を実装する(`src/util/time.c`, `src/thread/event.c`)
   - フラグを消費する方式で通知を取りこぼさない。`sleep_until` は停止で即座に戻る
   - _Requirements: 2.3, 2.4, 2.5, 7.3_
-- [x] 2.2 ログを実装する(`src/log.c`, `src/log_fmt.c`)
-  - `sim_mtx` の中で時刻を取り、`stop` を確認し、1回の `write()` で出す。行の整形は `src/log_fmt.c` の `log_fmt_line` に分ける
+- [x] 2.2 ログを実装する(`src/util/log.c`, `src/util/log_fmt.c`)
+  - `sim_mtx` の中で時刻を取り、`stop` を確認し、1回の `write()` で出す。行の整形は `src/util/log_fmt.c` の `log_fmt_line` に分ける
   - `log_take`: 取得2行 + `is compiling` を同じ時刻で1回の `write()` にまとめ、同じ区間で `last_start` を記録する(2026-10-22 に1回の write へ変更)
   - `log_burnout`: 期限を再確認し、`stop = 1` と `burned out` を同じ区間で行う
   - _Requirements: 5.4, 5.5, 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
-- [x] 2.3 自前の二分ヒープを実装する(`src/heap.c`, `src/heap_ops.c`)
+- [x] 2.3 自前の二分ヒープを実装する(`src/dongle/heap.c`, `src/dongle/heap_ops.c`)
   - 比較は `key` → `tie`。push、任意要素の削除、先頭の参照
   - _Requirements: 4.6, 4.8_
 
 - [x] 3. ドングルの裁定と取得
-- [x] 3.1 ドングル mutex の昇順ロックと両隣への通知を実装する(`src/dongle.c`)
+- [x] 3.1 ドングル mutex の昇順ロックと両隣への通知を実装する(`src/dongle/dongle.c`)
   - _Requirements: 3.3, 3.7_
-- [x] 3.2 要求の優先度と登録・削除、解放(クールダウン)を実装する(`src/request.c`)
+- [x] 3.2 要求の優先度と登録・削除、解放(クールダウン)を実装する(`src/dongle/request.c`)
   - edf は `last_start + time_to_burnout`(µs)、fifo は `seq_mtx` 下の全体の通し番号
   - 要求は両ドングルのロック下で両方のヒープに同じ内容で push する
   - 解放で `avail_at = now + dongle_cooldown` とし、両隣に通知する
   - _Requirements: 3.5, 3.6, 4.2, 4.3_
-- [x] 3.3 取得判定と待機ループを実装する(`src/acquire.c`)
+- [x] 3.3 取得判定と待機ループを実装する(`src/dongle/acquire.c`)
   - 「両方空き かつ 両方の先頭 かつ 両方クールダウン明け」で2本同時に取る。それ以外は通知またはクールダウン明けまで待つ。停止なら要求を取り下げて戻る
   - _Requirements: 3.4, 3.7, 4.1, 4.7_
 
 - [x] 4. シミュレーションの組み立て
-- [x] 4.1 確保・初期化・破棄を実装する(`src/init.c`)
+- [x] 4.1 確保・初期化・破棄を実装する(`src/setup/init.c`)
   - 円環配置(`left = i`, `right = (i + 1) % n`)、順位 `tie`、ヒープ容量2、同期資源の all-or-nothing 初期化と部分破棄
   - _Requirements: 3.1, 3.2, 4.4, 7.4, 7.6, 8.6_
-- [x] 4.2 スレッド生成・開始ゲート・初期要求の投入・join を実装する(`src/run.c`)
+- [x] 4.2 スレッド生成・開始ゲート・初期要求の投入・join を実装する(`src/thread/run.c`)
   - 全スレッド生成後に開始時刻を記録し、初期要求を順位順に投入してからゲートを開ける。`required == 0` なら開始前に停止
   - スレッド生成失敗時も停止 → ゲート → 生成済みだけ join
   - _Requirements: 2.1, 2.2, 4.5, 7.2, 7.3, 7.6_
-- [x] 4.3 コーダーのライフサイクルと1人ケースを実装する(`src/coder.c`)
+- [x] 4.3 コーダーのライフサイクルと1人ケースを実装する(`src/thread/coder.c`)
   - `is debugging` を出してから返却し、その後 `compiles++`
   - 1人ケースは1本取って `has taken a dongle` を出し、停止まで待つ
   - _Requirements: 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.8, 6.7, 7.1_
-- [x] 4.4 モニターを実装する(`src/monitor.c`)
+- [x] 4.4 モニターを実装する(`src/thread/monitor.c`)
   - 0.5ms 周期、burnout は `>` で判定し `log_burnout` で再確認、全員達成で停止、最後に全員へ通知
   - _Requirements: 5.1, 5.2, 5.3, 5.7, 7.1, 7.3_
 
@@ -81,18 +81,18 @@
 - [ ] 7. 残作業
 - [ ] 7.1 README.md / README.ja.md の1行目の `<login>` を実際のログイン名にする(ユーザー)
   - _Requirements: 9.1_
-- [ ] 7.2 `src/log.c` の1回 write 化と README の注意書きの後で、テストを通しで再実行する
+- [ ] 7.2 `src/util/log.c` の1回 write 化と README の注意書きの後で、テストを通しで再実行する
   - `make -C test RUNS=20` と `make -C test sanitize` が全件 pass(ログは `/tmp` かパイプに出す)
   - _Requirements: 4.7, 5.2, 6.2, 6.3, 8.6, 8.7_
 - [ ] 7.3 作り直し版のソースで norminette を実行し、`INVALID_HEADER` 以外のエラーを0にする(作り直し版での実施記録がない)
   - _Requirements: 8.8_
-- [ ] 7.4 `make re && nm -u obj/*.o` でホワイトリスト外の関数がないことを確認する
+- [ ] 7.4 `make re && nm -u obj/*.o obj/*/*.o` でホワイトリスト外の関数がないことを確認する
   - _Requirements: 8.4_
 - [ ] 7.5 valgrind が使える環境で `--leak-check=full` を実行する(完了・burnout・1人・不正引数・`required = 0`)
   - 現状は LeakSanitizer で代替している。valgrind は WSL に未導入(導入はユーザー判断)
   - _Requirements: 8.6_
 - [ ] 7.6 1人ケースで `has taken a dongle` を出すかを決める(ユーザー判断。`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)
-  - 変える場合は `src/coder.c`、README(英・日)、`test/test_behaviour.sh`、`test/liveness.sh` の期待値、requirements.md 3.8 を合わせる
+  - 変える場合は `src/thread/coder.c`、README(英・日)、`test/test_behaviour.sh`、`test/liveness.sh` の期待値、requirements.md 3.8 を合わせる
   - _Requirements: 3.8_
 - [ ] 7.7 決定記録と実装の食い違いを解消する(ユーザー確認のうえ `docs/decisions.md` に追記)
   - 同点の決め方(2026-10-19「到着順 → 番号」→ 実装は固定順位)、先頭 `+`(2026-09-10「許容」→ 実装は拒否)、テストの言語(2026-10-19「C のみ」→ 実装は bash + awk)
@@ -110,5 +110,5 @@
 - `sim_destroy` は `sim_init` 成功後に1回だけ呼ぶ(`sim_init` は失敗時に自分で後始末する)。
 - 停止を検出した `attempt` は要求を両方の行列から取り下げる。各ヒープの容量は2なので、要求を残したまま再登録しない(`queued` フラグで二重登録を防いでいる)。
 - ドングル mutex を持ったまま `event_wait` しない。取得・解放後の `notify_neighbours` はドングルのロックの外で呼ぶ。
-- 1ファイル5関数の上限に注意する(ログの整形を `src/log_fmt.c` に分けたのもこのため)。
+- 1ファイル5関数の上限に注意する(ログの整形を `src/util/log_fmt.c` に分けたのもこのため)。
 - タイムスタンプはミリ秒に切り捨てて出すので、ログ検証では 1ms(順序検証では 2ms)の丸め誤差を許容する。

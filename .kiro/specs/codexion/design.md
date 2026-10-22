@@ -21,7 +21,7 @@
 ## Boundary Commitments
 
 ### This Spec Owns
-- 引数の検証規則とエラー表示(`src/parse.c`, `src/main.c`)。
+- 引数の検証規則とエラー表示(`src/setup/parse.c`, `src/main.c`)。
 - シミュレーションの全状態(`t_sim`, `t_coder`, `t_dongle`, `t_heap`, `t_event`)と、そのロック規約。
 - ログの形式・直列化・停止との整合。
 - `Makefile`、`README.md` / `README.ja.md`、`test/` の独立テストスイート。
@@ -91,24 +91,28 @@ event mtx は末端(保持中に他のロックを取らない)
 ### Directory Structure
 ```
 include/
-└── codexion.h      # 全型・定数・プロトタイプ(唯一のヘッダ)
+└── codexion.h          # 全型・定数・プロトタイプ(唯一のヘッダ。標準ヘッダの読み込みもここに集約)
 src/
-├── main.c          # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
-├── parse.c         # 引数の検証(数字のみ、int 範囲、coders>=1、fifo|edf)
-├── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、sim_destroy
-├── run.c           # スレッド生成、開始ゲート、初期要求の投入、join、stop フラグ
-├── time.c          # now_us(), µs → timespec
-├── event.c         # 独自イベント(notify/wait)、停止で中断する sleep
-├── log.c           # sim_mtx 下の1回の write()(write_lines)、log_take / log_state / log_burnout
-├── log_fmt.c       # 1行の整形(log_fmt_line、最大 LOG_LINE_MAX バイト)。出力はしない
-├── heap.c          # 二分ヒープの比較・sift_up/down・先頭
-├── heap_ops.c      # push、任意要素の削除
-├── dongle.c        # ドングル mutex の昇順ロック/解錠、両隣の通知
-├── request.c       # 要求の優先度、両方の行列への登録・削除、解放(クールダウン)
-├── acquire.c       # 取得判定(check_take)と待機ループ(coder_acquire)
-├── coder.c         # コーダースレッド本体、1人ケース
-└── monitor.c       # モニタースレッド(burnout・全員達成の判定)
-Makefile            # NAME/all/clean/fclean/re、obj/ への分割コンパイル
+├── main.c              # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
+├── setup/
+│   ├── parse.c         # 引数の検証(数字のみ、int 範囲、coders>=1、fifo|edf)
+│   └── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、sim_destroy
+├── thread/
+│   ├── run.c           # スレッド生成、開始ゲート、初期要求の投入、join、stop フラグ
+│   ├── event.c         # 独自イベント(notify/wait)、停止で中断する sleep
+│   ├── coder.c         # コーダースレッド本体、1人ケース
+│   └── monitor.c       # モニタースレッド(burnout・全員達成の判定)
+├── dongle/
+│   ├── heap.c          # 二分ヒープの比較・sift_up/down・先頭
+│   ├── heap_ops.c      # push、任意要素の削除
+│   ├── dongle.c        # ドングル mutex の昇順ロック/解錠、両隣の通知
+│   ├── request.c       # 要求の優先度、両方の行列への登録・削除、解放(クールダウン)
+│   └── acquire.c       # 取得判定(check_take)と待機ループ(coder_acquire)
+└── util/
+    ├── time.c          # now_us(), µs → timespec
+    ├── log.c           # sim_mtx 下の1回の write()(write_lines)、log_take / log_state / log_burnout
+    └── log_fmt.c       # 1行の整形(log_fmt_line、最大 LOG_LINE_MAX バイト)。出力はしない
+Makefile                # NAME/all/clean/fclean/re、obj/ にサブフォルダごとに分割コンパイル
 README.md, README.ja.md
 test/               # 独立テストスイート(Testing Strategy 参照)
 ```
@@ -295,7 +299,7 @@ void		log_state(t_coder *c, const char *msg);   /* stop でなければ1行 */
 long long	log_take(t_coder *c);                     /* taken x2 + compiling を1回の write、last_start を記録 */
 int			log_burnout(t_coder *c);                  /* 期限を再確認し、stop = 1 と burned out を同じ臨界区間で */
 ```
-- すべて `sim_mtx` を持ち、その中で `now_us()` を読み、`stop` を確認してから、`write_lines()`(static)がローカルバッファ(`LOG_LINE_MAX * 3`)に `log_fmt_line()`(`src/log_fmt.c`)で行を組み立て、`write(1, ...)` 1回で出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても `sim_mtx` を持つ時間が短く済む。
+- すべて `sim_mtx` を持ち、その中で `now_us()` を読み、`stop` を確認してから、`write_lines()`(static)がローカルバッファ(`LOG_LINE_MAX * 3`)に `log_fmt_line()`(`src/util/log_fmt.c`)で行を組み立て、`write(1, ...)` 1回で出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても `sim_mtx` を持つ時間が短く済む。
 - `log_take` は同じ臨界区間で `state_mtx` を取り `last_start = now` を書く。コンパイル開始時刻 = `is compiling` の時刻 = edf の次の期限の基準。
 
 ### heap / heap_ops

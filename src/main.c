@@ -1,5 +1,3 @@
-#include <stdio.h>
-#include <string.h>
 #include "codexion.h"
 
 static int	fail(const char *msg)

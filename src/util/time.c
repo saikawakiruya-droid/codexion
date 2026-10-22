@@ -1,4 +1,3 @@
-#include <sys/time.h>
 #include "codexion.h"
 
 long long	now_us(void)

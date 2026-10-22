@@ -1,8 +1,14 @@
 #ifndef CODEXION_H
 # define CODEXION_H
 
+# include <errno.h>
+# include <limits.h>
 # include <pthread.h>
+# include <stdio.h>
+# include <stdlib.h>
+# include <string.h>
 # include <sys/time.h>
+# include <unistd.h>
 
 # define SCHED_FIFO_MODE 0
 # define SCHED_EDF_MODE 1
@@ -10,7 +16,7 @@
 /* Polling period of the monitor thread (microseconds). */
 # define MONITOR_PERIOD_US 500
 
-/* Size of the buffer for one log line, newline included (log_fmt.c). */
+/* Size of the buffer for one log line, newline included (util/log_fmt.c). */
 # define LOG_LINE_MAX 96
 
 /*
@@ -95,28 +101,28 @@ typedef struct s_sim
 	int				n_mtx_ok;
 }	t_sim;
 
-/* parse.c */
+/* setup/parse.c */
 int			parse_args(int argc, char **argv, t_params *p);
 
-/* init.c */
+/* setup/init.c */
 int			sim_init(t_sim *s);
 void		sim_destroy(t_sim *s);
 
-/* run.c */
+/* thread/run.c */
 int			sim_run(t_sim *s);
 void		wait_gate(t_sim *s);
 
-/* time.c */
+/* util/time.c */
 long long	now_us(void);
 void		us_to_ts(long long us, struct timespec *ts);
 
-/* event.c */
+/* thread/event.c */
 void		event_notify(t_event *ev);
 void		event_wait(t_event *ev, long long until);
 void		sleep_until(t_coder *c, long long until);
 void		wait_stop(t_coder *c);
 
-/* run.c, log.c, log_fmt.c */
+/* thread/run.c, util/log.c, util/log_fmt.c */
 int			sim_stopped(t_sim *s);
 void		sim_set_stop(t_sim *s);
 void		log_state(t_coder *c, const char *msg);
@@ -124,29 +130,29 @@ int			log_burnout(t_coder *c);
 long long	log_take(t_coder *c);
 int			log_fmt_line(char *buf, t_coder *c, long long ts, const char *msg);
 
-/* heap.c, heap_ops.c */
+/* dongle/heap.c, dongle/heap_ops.c */
 void		heap_sift_up(t_heap *h, int i);
 void		heap_sift_down(t_heap *h, int i);
 int			heap_push(t_heap *h, t_req r);
 void		heap_remove(t_heap *h, int id);
 int			heap_top_id(t_heap *h);
 
-/* dongle.c */
+/* dongle/dongle.c */
 void		lock_dongles(t_sim *s, int *ids, int cnt);
 void		unlock_dongles(t_sim *s, int *ids, int cnt);
 void		notify_neighbours(t_coder *c);
 
-/* request.c, acquire.c */
+/* dongle/request.c, dongle/acquire.c */
 void		pair_ids(t_coder *c, int *ids);
 void		coder_enqueue(t_coder *c);
 void		coder_dequeue(t_coder *c);
 int			coder_acquire(t_coder *c);
 void		coder_release(t_coder *c);
 
-/* coder.c */
+/* thread/coder.c */
 void		*coder_routine(void *arg);
 
-/* monitor.c */
+/* thread/monitor.c */
 void		*monitor_routine(void *arg);
 
 #endif

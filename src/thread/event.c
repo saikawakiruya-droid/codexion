@@ -1,4 +1,3 @@
-#include <errno.h>
 #include "codexion.h"
 
 void	event_notify(t_event *ev)

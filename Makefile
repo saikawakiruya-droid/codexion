@@ -9,20 +9,20 @@ OBJ_DIR		= obj
 HEADER		= include/codexion.h
 
 SRCS		= main.c \
-			  parse.c \
-			  init.c \
-			  run.c \
-			  time.c \
-			  event.c \
-			  log.c \
-			  log_fmt.c \
-			  heap.c \
-			  heap_ops.c \
-			  dongle.c \
-			  request.c \
-			  acquire.c \
-			  coder.c \
-			  monitor.c
+			  setup/parse.c \
+			  setup/init.c \
+			  thread/run.c \
+			  thread/event.c \
+			  thread/coder.c \
+			  thread/monitor.c \
+			  util/time.c \
+			  util/log.c \
+			  util/log_fmt.c \
+			  dongle/heap.c \
+			  dongle/heap_ops.c \
+			  dongle/dongle.c \
+			  dongle/request.c \
+			  dongle/acquire.c
 
 OBJS		= $(addprefix $(OBJ_DIR)/, $(SRCS:.c=.o))
 
@@ -31,11 +31,9 @@ all: $(NAME)
 $(NAME): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o $(NAME)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HEADER) Makefile | $(OBJ_DIR)
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HEADER) Makefile
+	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
-
-$(OBJ_DIR):
-	mkdir -p $(OBJ_DIR)
 
 clean:
 	rm -rf $(OBJ_DIR)
