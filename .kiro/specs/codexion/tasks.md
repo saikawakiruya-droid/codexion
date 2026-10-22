@@ -88,7 +88,7 @@
   - _Requirements: 8.8_
 - [x] 7.4 `make re && nm -u obj/*.o obj/*/*.o` でホワイトリスト外の関数がないことを確認する
   - _Requirements: 8.4_
-- [ ] 7.5 valgrind が使える環境で `--leak-check=full` を実行する(完了・burnout・1人・不正引数・`required = 0`)
+- [x] 7.5 valgrind が使える環境で `--leak-check=full` を実行する(完了・burnout・1人・不正引数・`required = 0`)
   - 現状は LeakSanitizer で代替している。valgrind は WSL に未導入(導入はユーザー判断)
   - _Requirements: 8.6_
 - [x] 7.6 1人ケースで `has taken a dongle` を出すかを決める(ユーザー判断。`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)

@@ -125,3 +125,31 @@ make re && nm -u src/*.o | awk 'NF==2{print $2}' | sort -u
 ### 3.5 最終確認
 
 `make re` → `make`(`Nothing to be done for 'all'`、再リンクなし)→ `make test`(50/50 pass)。
+
+## 4. valgrind による確認(2026-10-23、本流 = feature/codexion_scratch、提出用ビルド)
+
+### 4.1 sudo なしで valgrind を使う手順(WSL Ubuntu)
+apt でのインストールには sudo が必要なため、パッケージを展開して使った。
+1. `apt-get download valgrind libc6-dbg` → `dpkg -x <deb> ~/vg_local`
+2. `export VALGRIND_LIB=~/vg_local/usr/libexec/valgrind`、実行は `~/vg_local/usr/bin/valgrind`
+3. glibc のデバッグ情報が必須(ないと「memcmp の redirection を設定できない」で停止)。valgrind は
+   `<extra-debuginfo-path>/<ライブラリのディレクトリ>/<.gnu_debuglink の名前>` を探すので、`~/vgdbg/usr/lib/x86_64-linux-gnu/` に
+   `ld-linux-x86-64.so.2` と `libc.so.6` の debuglink 名で `.build-id` のファイルへのシンボリックリンクを置き、`--extra-debuginfo-path=$HOME/vgdbg` を付ける。
+   スクリプト: `_tmp/vg_install.sh`、`_tmp/vg_dbg.sh`、`_tmp/vg_link2.sh`、`_tmp/vg_run.sh`、`_tmp/vg_hg.sh`(gitignore 対象)
+
+### 4.2 memcheck(`--leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all`)
+| ケース | 引数 | 結果 |
+|---|---|---|
+| 全員達成 fifo | `4 1000 100 100 100 3 0 fifo` | All heap blocks were freed、ERROR SUMMARY 0 |
+| 全員達成 edf+cooldown | `5 1500 100 100 100 3 10 edf` | 同上 |
+| burnout | `4 310 200 100 100 10 0 edf` | 同上 |
+| 1人 | `1 800 200 200 200 5 0 fifo` | 同上 |
+| required=0 | `4 800 200 200 200 0 0 edf` | 同上 |
+| burnout=0 | `4 0 200 200 200 5 0 fifo` | 同上 |
+| 不正な値 | `... FIFO` | 同上(終了コード1) |
+| 引数の個数違い | `4 800 200` | 同上(終了コード1) |
+| 50人 | `50 3000 100 100 100 2 0 edf` | 同上 |
+
+### 4.3 helgrind / drd(データ競合)
+`4 2000 100 100 100 3 0 fifo`、`5 3000 100 100 100 3 10 edf`、`4 310 200 100 100 10 0 edf`、`1 800 200 200 200 5 0 fifo` の4ケース × 2ツールで、
+すべて ERROR SUMMARY 0(suppressed は valgrind 標準の glibc 内部向け抑制)。
