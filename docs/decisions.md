@@ -388,3 +388,13 @@ T03/T04着手時に、上記「要検討」の3項目について最終決定し
 **注意**: `.kiro/specs/codexion/` の design.md / tasks.md は案A(以前の実装)を前提に書かれている。作り直し版の設計は README.md
 (Blocking cases handled / Thread synchronization mechanisms)にある。仕様書を作り直し版に合わせて更新するかは別途判断する。
 未決: 出力負荷を下げる修正(取得2行+compiling を1回の write にまとめる)と、README への出力先の注意書き。
+
+## 2026-10-22: src/ を役割ごとのフォルダに分け、標準ヘッダーを codexion.h に集約
+
+**決定**(ユーザー判断): スレッドの処理を追いやすくするため、src/ を4つに分ける。
+`src/thread/`(run.c 起動・開始ゲート・join、coder.c、monitor.c、event.c コーダーごとの待機)、
+`src/dongle/`(dongle.c、request.c、acquire.c、heap.c、heap_ops.c)、`src/setup/`(parse.c、init.c)、`src/util/`(time.c、log.c)、
+`src/main.c` は直下。各 .c で個別に読み込んでいた標準ヘッダーは `include/codexion.h` にまとめ、各 .c は `#include "codexion.h"` だけにする。
+
+**理由**: スレッドの流れ(起動 → コーダー/モニター → 待機)を1つのフォルダで追えるようにする。42 でよく使われるヘッダー集約の書き方に合わせる。
+**検討した代替案**: スレッドだけ分けて他は直下のまま。
