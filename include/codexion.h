@@ -20,14 +20,15 @@
 # define LOG_LINE_MAX 96
 
 /*
-** A request waiting in a dongle queue. Lower (key, tie) = served first.
-** key: deadline (edf) or arrival ticket (fifo); tie: static rank of the
-** coder (odd-numbered coders first, then by number), unique per coder.
+** A request waiting in a dongle queue. Lower (key, seq, id) = served first.
+** key: deadline (edf) or arrival number (fifo); seq: arrival number, a
+** global sequence number taken when the request is posted (unique), so
+** equal keys are served in arrival order; id: coder index.
 */
 typedef struct s_req
 {
 	long long	key;
-	int			tie;
+	long long	seq;
 	int			id;
 }	t_req;
 
@@ -72,7 +73,6 @@ struct	s_sim;
 typedef struct s_coder
 {
 	int				idx;
-	int				tie;
 	int				queued;
 	int				left;
 	int				right;

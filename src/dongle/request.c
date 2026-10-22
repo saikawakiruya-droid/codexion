@@ -13,29 +13,27 @@ void	pair_ids(t_coder *c, int *ids)
 }
 
 /*
-** Priority of a new request.
-** edf : the burnout deadline last_compile_start + time_to_burnout.
-** fifo: a global arrival ticket, taken while both dongles are locked so
-**       that the ticket order is the order in which requests reach them.
-** Ties are broken by the coder index (see heap.c), so the order is total.
+** Arrival number of a new request: a global sequence number, taken while
+** both dongles of the coder are locked, so that its order is the order in
+** which requests reach the dongles.
 */
-static long long	request_key(t_coder *c)
+static long long	next_seq(t_sim *s)
 {
-	long long	key;
+	long long	seq;
 
-	if (c->sim->p.sched == SCHED_EDF_MODE)
-		return (c->last_start + (long long)c->sim->p.t_burn * 1000LL);
-	pthread_mutex_lock(&c->sim->seq_mtx);
-	key = c->sim->seq;
-	c->sim->seq++;
-	pthread_mutex_unlock(&c->sim->seq_mtx);
-	return (key);
+	pthread_mutex_lock(&s->seq_mtx);
+	seq = s->seq;
+	s->seq++;
+	pthread_mutex_unlock(&s->seq_mtx);
+	return (seq);
 }
 
 /*
 ** Put one request for this coder in the queue of each of its dongles
 ** (no-op if its request is already queued, e.g. the initial request that
 ** is posted for every coder before the simulation starts).
+** Priority: edf: the burnout deadline last_compile_start + time_to_burnout;
+** fifo: the arrival number. Equal keys go by arrival (see heap.c).
 */
 void	coder_enqueue(t_coder *c)
 {
@@ -47,8 +45,10 @@ void	coder_enqueue(t_coder *c)
 	pair_ids(c, ids);
 	lock_dongles(c->sim, ids, 2);
 	c->queued = 1;
-	r.key = request_key(c);
-	r.tie = c->tie;
+	r.seq = next_seq(c->sim);
+	r.key = r.seq;
+	if (c->sim->p.sched == SCHED_EDF_MODE)
+		r.key = c->last_start + (long long)c->sim->p.t_burn * 1000LL;
 	r.id = c->idx;
 	heap_push(&c->sim->dongles[c->left].queue, r);
 	heap_push(&c->sim->dongles[c->right].queue, r);

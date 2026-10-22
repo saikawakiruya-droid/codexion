@@ -5,12 +5,12 @@
 ## Overview
 **Purpose**: 42 課題「Codexion」の必須部分として、N 人のコーダーが N 個のドングルを円環で共有する並行処理シミュレーション `codexion` を、C と POSIX スレッドで提供する。
 **Users**: 評価者(ピア・Deepthought)がログと README で正しさを確認し、作者が防御・Recode で設計を説明する。
-**Impact**: 各ドングルが自前の二分ヒープで待ち要求を裁定し、コーダーは「両方の待ち行列の先頭 かつ 両方空き かつ 両方クールダウン明け」のときだけ2本を同時に取る(all-or-nothing)。保持と待機がないためデッドロックせず、edf では期限順と順位順の開始によって飢餓を防ぐ。
+**Impact**: 各ドングルが自前の二分ヒープで待ち要求を裁定し、コーダーは「両方の待ち行列の先頭 かつ 両方空き かつ 両方クールダウン明け」のときだけ2本を同時に取る(all-or-nothing)。保持と待機がないためデッドロックせず、edf では期限順と、開始時の要求投入順(奇数番号が先)によって飢餓を防ぐ。同点は到着順 → コーダー番号で決める。
 
 ### Goals
 - 課題のログ形式・停止条件・10ms 以内の burnout 表示を満たす。
 - デッドロックしない(Coffman 条件の「保持と待機」を構造的に排除)。
-- edf で、実現可能なパラメータなら飢餓による burnout が起きない(`test/liveness.sh` の行列で確認)。
+- edf で、実現可能なパラメータなら飢餓による burnout が起きない(`test/test_liveness.c` の行列で確認)。
 - リーク・データ競合・不正終了がなく、42 Norm とホワイトリストを守る。
 
 ### Non-Goals
@@ -33,12 +33,12 @@
 
 ### Allowed Dependencies
 - libc のホワイトリスト関数のみ(`pthread_*`, `gettimeofday`, `usleep`, `write`, `malloc`, `free`, `fprintf`, `strcmp`, `memset`)。
-- `test/` は bash・awk・coreutils の `timeout`・サニタイザ対応の `cc` を使ってよい(提出対象外)。
+- `test/` は C のテストプログラムで、`fork`・`execv`・`tmpfile`・`poll` などホワイトリスト外の関数と、サニタイザ対応の `cc` を使ってよい(提出対象外。Norm も対象外)。
 
 ### Revalidation Triggers
-- ロック順・裁定条件(`check_take`)・優先度や順位の計算を変えたとき → デッドロック/飢餓の論証と `test/liveness.sh`・`test/check_order.awk` を見直す。
+- ロック順・裁定条件(`check_take`)・優先度や同点の決め方(到着番号)・初期要求の投入順を変えたとき → デッドロック/飢餓の論証と `test/test_liveness.c`・`test/check_log.c` の `check_order` を見直す。
 - ログの出力単位や `sim_mtx` の使い方を変えたとき → 要件 5.2・5.6・6.x と Known Limitations を見直す。
-- 引数規則を変えたとき → README の Input rules と `test/test_args.sh` を合わせる。
+- 引数規則を変えたとき → README の Input rules と `test/test_args.c` を合わせる。
 
 ## Architecture
 
@@ -84,7 +84,7 @@ event mtx は末端(保持中に他のロックを取らない)
 | 実行時 | POSIX threads | コーダー N + モニター 1 + メイン | `pthread_mutex_t`, `pthread_cond_t`(`timedwait` を含む) |
 | 計時 | `gettimeofday` | µs 単位の内部時刻 | 出力時にミリ秒へ切り捨て |
 | ビルド | `cc -Wall -Wextra -Werror -pthread`、`Makefile` | `obj/` に分割コンパイル | ヘッダと Makefile も依存に含める |
-| テスト | bash, awk, `timeout`, ASan/UBSan/TSan | `test/` | プロジェクトの Makefile とは独立 |
+| テスト | C(`fork`/`execv`/`tmpfile`)、ASan/UBSan/TSan | `test/` | プロジェクトの Makefile とは独立 |
 
 ## File Structure Plan
 
@@ -95,7 +95,7 @@ include/
 src/
 ├── main.c              # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
 ├── setup/
-│   ├── parse.c         # 引数の検証(数字のみ、int 範囲、coders>=1、fifo|edf)
+│   ├── parse.c         # 引数の検証(先頭 + 可・数字のみ、int 範囲、coders>=1、fifo|edf)
 │   └── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、sim_destroy
 ├── thread/
 │   ├── run.c           # スレッド生成、開始ゲート、初期要求の投入、join、stop フラグ
@@ -128,14 +128,14 @@ sequenceDiagram
     M->>Mon: pthread_create (wait_gate で待機)
     M->>C: pthread_create x N (wait_gate で待機)
     M->>M: start = now_us(), 全員の last_start = start
-    M->>M: 初期要求を順位順に登録 (1,3,5,...,2,4,...)
+    M->>M: 初期要求を奇数番号から登録 (1,3,5,...,2,4,...) = 到着順
     M->>M: required == 0 なら stop = 1
     M->>C: started = 1, broadcast(gate)
     M->>Mon: (同上)
     M->>M: join(monitor), join(coders)
 ```
 - スレッド生成に失敗した場合も `sim_set_stop` してからゲートを開け、生成済みのスレッドだけ join する。
-- 初期要求をメインスレッドが順位順に入れるため、最初の裁定はスレッドの起動順に左右されない。
+- 初期要求をメインスレッドがゲートを開ける前に「奇数番号が先、次に番号順」で入れるため、時刻0の到着順はこの順になり、最初の裁定はスレッドの起動順に左右されない。
 
 ### コーダーの1サイクル(`coder_routine`)
 ```mermaid
@@ -177,13 +177,14 @@ flowchart TD
 
 | Requirement | Summary | Components | Interfaces | Flows |
 |-------------|---------|------------|------------|-------|
-| 1.1 | 個数違いは1行エラー・終了コード1 | parse, main | `parse_args`, `fail` | — |
-| 1.2 | 数字以外・空・int 超過を拒否 | parse | `parse_uint` | — |
-| 1.3 | coders = 0 を拒否 | parse | `parse_args` | — |
+| 1.1 | 個数違いは usage の1行エラー・終了コード1 | parse, main | `parse_args`(-1), `fail` | — |
+| 1.2 | 数字以外・空・int 超過を拒否し `Error: invalid argument: <値>` | parse, main | `parse_uint`, `bad_value` | — |
+| 1.3 | coders = 0 を拒否 | parse, main | `parse_args`, `bad_value` | — |
 | 1.4 | scheduler 完全一致 | parse | `parse_sched` | — |
 | 1.5 | coders 以外の 0 を受理 | parse | `parse_uint` | — |
 | 1.6 | 先頭0を受理 | parse | `parse_uint` | — |
-| 1.7 | 不正時は stdout なし・stderr 1行 | main | `fail` | — |
+| 1.7 | 不正時は stdout なし・stderr 1行 | main | `fail`, `bad_value` | — |
+| 1.8 | 先頭の `+` 1つを受理 | parse | `parse_uint` | — |
 | 2.1 | 1コーダー = 1スレッド | run, coder | `sim_run`, `coder_routine` | 開始 |
 | 2.2 | 全員同時開始、last_start 初期値 | run | `open_gate`, `wait_gate` | 開始 |
 | 2.3 | 2本保持でコンパイル | coder, log | `compile_debug_refactor`, `log_take` | サイクル |
@@ -201,10 +202,10 @@ flowchart TD
 | 3.7 | デッドロックなし | acquire, dongle | ロック順、all-or-nothing | 取得 |
 | 3.8 | 1人ケース | coder | `lone_coder` | サイクル |
 | 4.1 | 先頭の要求にだけ与える | acquire, heap | `check_take`, `heap_top_id` | 取得 |
-| 4.2 | fifo = 全体の到着番号 | request | `request_key`(`seq_mtx`) | 取得 |
-| 4.3 | edf = 期限 | request | `request_key` | 取得 |
-| 4.4 | 同点は固定順位 | init, heap | `tie`, `req_before` | — |
-| 4.5 | 初期要求を順位順に投入 | run | `open_gate` | 開始 |
+| 4.2 | fifo = 全体の到着番号 | request | `next_seq`(`seq_mtx`), `coder_enqueue` | 取得 |
+| 4.3 | edf = 期限 | request | `coder_enqueue` | 取得 |
+| 4.4 | 同点は到着順 → コーダー番号 | request, heap | `t_req.seq`, `req_before` | — |
+| 4.5 | 初期要求を奇数番号から投入 | run | `open_gate` | 開始 |
 | 4.6 | 決定的な全順序 | heap | `req_before` | — |
 | 4.7 | edf で飢餓なし | acquire, request, run | 飢餓論証 | 取得・開始 |
 | 4.8 | 自前ヒープ | heap, heap_ops | `heap_push`, `heap_remove`, `heap_sift_*` | — |
@@ -249,7 +250,7 @@ flowchart TD
 | Component | Intent | Req Coverage | Key Dependencies |
 |-----------|--------|--------------|------------------|
 | parse / main | 引数検証、エラー1行、終了コード | 1.x, 7.5, 7.6 | init, run |
-| init | 確保・初期化・破棄 | 3.1, 3.2, 4.4, 7.4, 7.6, 8.6 | — |
+| init | 確保・初期化・破棄 | 3.1, 3.2, 7.4, 7.6, 8.6 | — |
 | run | 生成、ゲート、初期要求、join、stop | 2.1, 2.2, 4.5, 7.2, 7.3 | request, monitor, coder |
 | time / event | 時刻、独自イベント、中断可能な sleep | 2.3〜2.5, 7.3 | — |
 | log / log_fmt | 直列化出力、停止との整合 | 5.4〜5.6, 6.x | — |
@@ -260,10 +261,11 @@ flowchart TD
 
 ### parse / main
 ```c
-int	parse_args(int argc, char **argv, t_params *p);  /* 0 = OK, 1 = 不正 */
+int	parse_args(int argc, char **argv, t_params *p);
+/* 0 = OK, -1 = 個数違い, k (1..8) = 最初の不正な値の argv 添字 */
 ```
-- `argc == 9`、7個の数値は `parse_uint`(空でない数字だけの列、`INT_MAX` 以下)、`n >= 1`、scheduler は `strcmp` で `fifo`/`edf`。最初の不正で 1 を返す。
-- `main` は失敗時に `fprintf(stderr, "Error: %s\n", ...)` を1回だけ呼び、1 を返す。メッセージは3種類: `invalid arguments (usage: ...)`、`initialisation failed`、`thread creation failed`。
+- `argc == 9`、7個の数値は `parse_uint`(先頭に `+` を1つだけ許し、その後は空でない数字だけの列、`INT_MAX` 以下。`+` だけ・`+-5`・`++5` は不正)、`n >= 1`(1個目の直後に確認)、scheduler は `strcmp` で `fifo`/`edf`。引数の順で最初の不正な値の添字を返す。
+- `main` は失敗時に `fprintf(stderr, ...)` を1回だけ呼び、1 を返す。個数違いは `Error: invalid arguments (usage: ...)`、不正な値は `bad_value` が `Error: invalid argument: <値>`(空文字は `""`)を出す。その他は `Error: initialisation failed`、`Error: thread creation failed`。
 
 ### init
 ```c
@@ -271,7 +273,7 @@ int		sim_init(t_sim *s);     /* 0 = OK。失敗時は自分で部分解放して
 void	sim_destroy(t_sim *s);  /* n_mtx_ok 個ぶんの mutex/cond と全体の mutex/cond を破棄し、配列を free */
 ```
 - 配列: `dongles[n]`, `coders[n]`, `req_pool[2n]`(各ドングルのヒープは `req_pool + 2i`、容量2)。1本のドングルを使うのは隣接2人だけで、各コーダーの要求は常に1件以下なので容量2で足りる。
-- コーダー i(0始まり): `left = i`, `right = (i + 1) % n`, `tie = (i % 2) * n + i`(1始まりの奇数番号が先、次に番号順)。
+- コーダー i(0始まり): `left = i`, `right = (i + 1) % n`。
 - `init_one` はドングル i とコーダー i の4つの同期資源を all-or-nothing で初期化し、`n_mtx_ok` を進める。
 
 ### run
@@ -281,7 +283,7 @@ void	wait_gate(t_sim *s);
 int		sim_stopped(t_sim *s);
 void	sim_set_stop(t_sim *s);
 ```
-- `open_gate`: `start = now_us()`、全員の `last_start = start`(`state_mtx` 下)、n >= 2 なら順位順(0,2,4,…,1,3,…)に `coder_enqueue`、`required == 0` なら `stop = 1`、`started = 1` で `gate` を broadcast。
+- `open_gate`: `start = now_us()`、全員の `last_start = start`(`state_mtx` 下)、n >= 2 なら index 0,2,4,…,1,3,…(1始まりの奇数番号が先、次に番号順)に `coder_enqueue`(この順に到着番号が振られる)、`required == 0` なら `stop = 1`、`started = 1` で `gate` を broadcast。
 
 ### time / event
 ```c
@@ -308,7 +310,7 @@ int		heap_push(t_heap *h, t_req r);    /* 満杯なら 1 */
 void	heap_remove(t_heap *h, int id);   /* 任意位置の要求を削除し、上下に修復 */
 int		heap_top_id(t_heap *h);           /* 空なら -1 */
 ```
-- 比較 `req_before`: `key` 昇順、同じなら `tie` 昇順。`tie` はコーダーごとに一意なので全順序。
+- 比較 `req_before`: `key` 昇順、同じなら `seq`(到着番号)昇順、それも同じなら `id` 昇順。`seq` は要求ごとに一意なので全順序。
 
 ### dongle / request / acquire
 ```c
@@ -319,7 +321,7 @@ void	coder_dequeue(t_coder *c);   /* 両ドングルのロック下で呼ぶ */
 int		coder_acquire(t_coder *c);   /* 1 = 2本保持, 0 = 停止 */
 void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両隣に通知 */
 ```
-- 優先度 `request_key`: edf は `last_start + time_to_burnout * 1000`(µs)、fifo は `seq_mtx` 下で `seq++`。fifo の番号は両ドングルのロック下で取るので、番号の順 = 要求がドングルに届いた順。
+- 到着番号 `next_seq`: 全要求が `seq_mtx` 下で `seq++` を取る(fifo・edf 共通)。両ドングルのロック下で取るので、番号の順 = 要求がドングルに届いた順。\n- 優先度(`coder_enqueue`): edf は `last_start + time_to_burnout * 1000`(µs)、fifo は到着番号そのもの。
 - `check_take`(両ドングルのロック下): どちらか `held` → -1、どちらかで先頭でない → -1、両方の `avail_at` の遅い方が未来 → その時刻、それ以外 → 0(取得)。
 - 取得・解放のあと、ドングルのロックの外で両隣に通知する。あるコーダーの判定を変えうるのは自分の2本の状態と行列の先頭だけで、それを変えるのは両隣の取得・解放だけ。
 
@@ -337,13 +339,13 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 
 | 型 | フィールド | 保護 |
 |----|-----------|------|
-| `t_req` | `key`(期限 µs または到着番号)、`tie`(順位)、`id`(コーダー index) | 所属ヒープのドングル mtx |
+| `t_req` | `key`(期限 µs または到着番号)、`seq`(到着番号。同点の決め手)、`id`(コーダー index) | 所属ヒープのドングル mtx |
 | `t_heap` | `data`, `size`, `cap`(= 2) | 所属ドングルの mtx |
 | `t_dongle` | `mtx`, `held`, `avail_at`(µs)、`queue` | `mtx` |
 | `t_event` | `mtx`, `cond`, `flag` | `mtx` |
 | (定数) | `SCHED_FIFO_MODE`/`SCHED_EDF_MODE`、`MONITOR_PERIOD_US`(500)、`LOG_LINE_MAX`(96、1行のバッファ長) | — |
 | `t_params` | 8引数(`sched` は `SCHED_FIFO_MODE`/`SCHED_EDF_MODE`) | 初期化後は読み取りのみ |
-| `t_coder` | `idx`, `tie`, `left`, `right` | 初期化後は不変 |
+| `t_coder` | `idx`, `left`, `right` | 初期化後は不変 |
 | | `queued` | 自分の両ドングルの mtx(登録・削除は両方のロック下) |
 | | `last_start` | 書き込みは `sim_mtx` + `state_mtx` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mtx` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
 | | `compiles` | `state_mtx` |
@@ -360,13 +362,13 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 - Coffman の4条件のうち、相互排除(ドングルは排他)と横取りなし(取り上げない)は課題上崩せない。
 - **保持と待機がない**: 2本は1つの臨界区間で両方取るか、何も取らない。待っているコーダーはドングルを1本も持たない。したがってドングルについての待ちの循環は生じない。
 - **mutex の循環待機がない**: ドングル mutex は常に番号の昇順で、自分の2本だけ。それ以外は上記 Lock Order の固定順。mutex を持ったまま条件変数で待たない。
-- **進行**: 優先度(期限または到着番号)と順位による全順序で、待っている全コーダーのうち最優先の1人は、自分の両方の行列で先頭である(両方の行列に同じ要求が入っており、行列には待っている人の要求だけがある)。その人が待つのはドングルが物理的に空くこと(使用中のコーダーのコンパイル終了 + クールダウン)だけなので、必ず誰かが進む。fifo でも同じ。
+- **進行**: 優先度(期限または到着番号)・到着番号・コーダー番号による全順序で、待っている全コーダーのうち最優先の1人は、自分の両方の行列で先頭である(両方の行列に同じ要求が入っており、行列には待っている人の要求だけがある)。その人が待つのはドングルが物理的に空くこと(使用中のコーダーのコンパイル終了 + クールダウン)だけなので、必ず誰かが進む。fifo でも同じ。
 
 ### edf で飢餓が起きない(要件 4.7)
 - 待っている間、コーダーの期限は変わらない。一方、隣がコンパイルすると隣の次の期限は「今 + time_to_burnout」になり、待っている人の期限(過去のコンパイル開始 + time_to_burnout)より必ず後ろになる。したがって待っている人は、両隣のコンパイルが有限回進むうちに近傍で最優先になり、以後は誰にも追い越されず、2本が空いてクールダウンが明けた時点で取得する。
 - **戻ってきた隣による追い越しがない**: 要求は要求した瞬間に両方の行列へ入る。急ぐ隣が「もう一方のドングル」を待っている間に、リファクタリングから戻った急がないコーダーは共有ドングルの行列で先頭にならないので、自分の2本が空いていても取らずに待つ。共有ドングルは急ぐ隣のために空けておかれる(案A の失敗原因の除去。`docs/research/2026-10-21_failure-analysis.md` §1)。
-- **開始時の並び**: 開始時は全員の期限が同じなので、順位(奇数番号が先)で決まる。初期要求をスレッド起動前に順位順で入れるため、最初の波で奇数番号の全員(互いに隣り合わない)が同時にコンパイルでき、2波(奇数人数なら3波)の交代に入る。期限は直前のコンパイル順を引き継ぐので、良い並びがそのまま定常状態になる。素の番号順や生成順の到着順で同点を決めると直列化した並びに入り、実現可能な条件でも burnout する(分析記録 §2・§3、アブレーション b・d)。
-- これは論証であり形式証明ではない。`test/liveness.sh` の実現可能ケース(奇数・偶数、休憩 = コンパイル、小さい余裕、クールダウン、200人)の反復で確認する。
+- **開始時の並び**: 開始時は全員の期限が同じなので、同点は到着順で決まる。初期要求をスレッド起動前に「奇数番号が先、次に番号順」で入れるため到着順がその順になり、最初の波で奇数番号の全員(互いに隣り合わない)が同時にコンパイルでき、2波(奇数人数なら3波)の交代に入る。期限は直前のコンパイル順を引き継ぐので、良い並びがそのまま定常状態になる。素の番号順や、スレッドの生成・起動順に任せた到着順で同点を決めると直列化した並びに入り、実現可能な条件でも burnout する(分析記録 §2・§3、アブレーション b・d)。「到着順 + 開始時の一括投入」(アブレーション c)では効果が保たれることを確認済み(§3.1)。
+- これは論証であり形式証明ではない。`test/test_liveness.c` の実現可能ケース(奇数・偶数、休憩 = コンパイル、小さい余裕、クールダウン、200人)の反復で確認する。
 
 ### その他の競合
 - **burnout とコンパイル開始**: `last_start` の更新は `is compiling` を出す `sim_mtx` 区間の中、burnout の再確認と出力も `sim_mtx` 区間の中。どちらかが先に完了し、「コンパイル開始の後に同じ期限で burned out」は出ない(要件 5.6)。
@@ -374,19 +376,20 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 - **解放とクールダウンの観測**: 隣はドングルの状態をそのドングルの mtx 下でしか読まないので、「保持中」か「解放済み + avail_at」のどちらかを完全な形で見る。
 
 ## Error Handling
-- 引数エラー: 標準エラーに1行、標準出力なし、終了コード1(要件 1.x)。
+- 引数エラー: 標準エラーに1行(個数違いは usage、不正な値は `Error: invalid argument: <値>`)、標準出力なし、終了コード1(要件 1.x)。
 - `malloc`・mutex/cond の初期化失敗: `sim_init` が初期化済みの分だけ破棄・解放し、`main` が `Error: initialisation failed` を出して1。
 - `pthread_create` の失敗: モニターの生成失敗はそのまま1。コーダーの生成失敗は `sim_set_stop` → ゲートを開ける → 生成済みのスレッドを join → `sim_destroy` → `Error: thread creation failed` → 1。
 - 実行中の lock/unlock・`write` の戻り値は扱わない(`write` の失敗は無視する)。
 
 ## Testing Strategy
-`test/` はプロジェクトの Makefile から独立し、`../codexion`(`make -C ..` でビルド)と、サニタイザ用にソースを使う。
-- **`make -C test`**: `test_args.sh` → `test_behaviour.sh` → `liveness.sh`(`RUNS` 回、既定5)。
-- **`check_log.awk`**(1回分のログの汎用検証): 行形式、コーダー番号、時刻の単調性、コーダーごとの状態遷移(take, take, compile, debug, refactor)、compile 前にちょうど2本、隣同士が同時に compile しない、クールダウン、compile 時間、期限後の compile なし、`burned out` の後に何もない、burnout が期限〜期限 + 10ms に報告される、終了条件(`done`/`burnout`)。丸め誤差 1ms を許容。
-- **`test_args.sh`**: 不正入力(個数、負数、小数、空、空白、`+`、16進、int 超過、0人、scheduler の大文字・余分な文字)は stderr 1行・stdout なし・非0。境界値(0、`INT_MAX`、先頭0)は受理。`required = 0` は出力なし。
-- **`test_behaviour.sh`**: 1人ケース(1行目 `0 1 has taken a dongle`、800〜810ms で burnout、計2行)、パイプ越しで1行目が1秒以内に届く、開始順(edf 3人で `1 3 2`、fifo 4人で最初が 1 と 3)、3人以下でのスケジューラ順(`check_order.awk`)、burnout が唯一かつ最終行、全員達成。
-- **`liveness.sh`**: 実現可能な edf 11ケース + fifo 2ケースは `done`、実現不可能3ケースと1人2ケースは `burnout`。シナリオごとの失敗数を表示。
-- **`make -C test sanitize`**: ASan/LSan/UBSan ビルド(完了、burnout、1人、クールダウン、200人、`required = 0`、不正引数)と TSan ビルド(200人を含む)。報告が1件でもあれば失敗。
+`test/` はプロジェクトの Makefile から独立した C のテストプログラム群で、`../codexion`(`make -C ..` でビルド)と、サニタイザ用にソースを使う。生成物は `test/build/`。出力は `tmpfile()`(`/tmp`)に取り、実行中にパイプで読まない。
+- **`make -C test`**: テストプログラムをビルドし、`test_args` → `test_behaviour` → `test_liveness`(`RUNS` 回、既定3)を実行。
+- **`harness.c`**: タイムアウト付きの実行(`fork`/`execv`/`alarm`)と stdout・stderr・終了コードの取得。
+- **`check_log.c`** の `check_log()`(1回分のログの汎用検証): 行形式、コーダー番号、時刻の単調性、コーダーごとの状態遷移(take, take, compile, debug, refactor)、compile 前にちょうど2本、隣同士が同時に compile しない、クールダウン、compile 時間、期限後の compile なし、`burned out` の後に何もない、burnout が期限〜期限 + 10ms に報告される、終了条件(`done`/`burnout`)。丸め誤差 1ms を許容。`check_order()`: 3人以下でのスケジューラ順。
+- **`test_args.c`**: 個数違いは usage の1行。不正な値(負数、小数、空、空白、`+` だけ、`+-5`、`++5`、16進、int 超過、0人、scheduler の大文字・余分な文字)を各位置で試し、stderr がちょうど `Error: invalid argument: <値>`(最初の不正な値、空は `""`)・stdout なし・終了コード1。境界値(0、`INT_MAX`、先頭0、先頭 `+`)は受理。`required = 0` は出力なし。
+- **`test_behaviour.c`**: 1人ケース(1行目 `0 1 has taken a dongle`、800〜810ms で burnout、計2行)、パイプ越しで1行目が1秒以内に届く、開始順(edf 3人で `1 3 2`、fifo 4人で最初が 1 と 3)、3人以下でのスケジューラ順(`check_order()`)、burnout が唯一かつ最終行、全員達成。
+- **`test_liveness.c`**: 実現可能な edf 14ケース + fifo 2ケースは `done`、実現不可能3ケースと1人2ケースは `burnout`。シナリオごとの失敗数と最初の失敗理由を表示。引数でシナリオ1つだけを指定して反復もできる。
+- **`make -C test sanitize`**(`test_sanitize.c`): ASan/LSan/UBSan ビルド(完了、burnout、1人、クールダウン、200人、`required = 0`、不正引数)と TSan ビルド(200人を含む)。報告が1件でもあれば失敗。
 - **手動の品質確認**: norminette(要件 8.8)、`nm -u` によるホワイトリスト確認(8.4)、valgrind があれば `--leak-check=full`(8.6)。
 - ログは `/tmp` などローカルのファイルシステムかパイプに出す(Known Limitations)。
 

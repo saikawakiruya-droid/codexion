@@ -8,7 +8,7 @@
 ## Introduction
 `codexion` は、円環状に座った N 人のコーダーが N 個の USB ドングルを共有し、コンパイル(ドングル2個を保持)→デバッグ→リファクタリングを繰り返す並行処理シミュレーションである。本仕様は 42 課題「Codexion」(Version 1.5)の必須部分を満たす実行ファイル・Makefile・README を対象とする。原典は `docs/translation_ja.md`、既存の決定は `docs/decisions.md` を正とする。
 
-> **改訂(2026-10-22)**: 上の Project Description は仕様作成時(2026-10-18)の状況である。2026-10-22 に、課題文だけから作り直した実装(`feature/codexion_scratch`)を本流にした(`docs/decisions.md` 2026-10-22)。本書の受け入れ基準は、課題文と作り直し版の実装(`src/`, `include/`, `Makefile`, `README.md`, `test/`)に合わせて書き直した。以前の実装(案A: ドングルを1本ずつ、奇数偶数逆順で取る)を前提にした基準は削除した。記録済みの決定と実装が食い違う箇所は、該当基準の直後に **[要確認]** として明記した。
+> **改訂(2026-10-22)**: 上の Project Description は仕様作成時(2026-10-18)の状況である。2026-10-22 に、課題文だけから作り直した実装(`feature/codexion_scratch`)を本流にした(`docs/decisions.md` 2026-10-22)。本書の受け入れ基準は、課題文と作り直し版の実装(`src/`, `include/`, `Makefile`, `README.md`, `test/`)に合わせて書き直した。以前の実装(案A: ドングルを1本ずつ、奇数偶数逆順で取る)を前提にした基準は削除した。記録済みの決定と実装が食い違っていた箇所(先頭の `+`、不正な値のエラー表示、edf の同点の決め方、1人ケース、テストの言語)は、同日の決定(`docs/decisions.md`「2026-10-22: 作り直し版をこれまでの決定に合わせる」)で実装を決定側に合わせ、本書もそれに従って記載した。
 
 ## Boundary Context
 - **In scope**: 8引数の受付と検証、コーダーのライフサイクル、ドングルの取得・解放・クールダウン、`fifo`/`edf` による各ドングルの裁定、開始ゲートと初期要求の投入、バーンアウト検出、ログ出力、2種類の停止条件、全資源の解放、Makefile、README(英・日)、`test/` 配下の独立したテストスイート。
@@ -22,13 +22,13 @@
 
 #### Acceptance Criteria
 1. If 引数の個数が8個でない, the Codexion program shall 使い方を含む1行のエラー(`Error: invalid arguments (usage: ...)`)を標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
-2. If 数値引数のいずれかが、空文字である・数字(`0`〜`9`)以外の文字を含む(符号 `+`/`-`、前後の空白、小数点、`0x` などの表記を含む)・`int` の範囲を超える, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
-   - **[要確認]** 先頭の `+`(例: `+4`)は、`docs/decisions.md` 2026-09-10 決定4 では「許容」と決めていたが、作り直し版の実装(`src/setup/parse.c`)・README・テスト(`test/test_args.sh`)は拒否する。本書は実装に合わせて拒否と記載した。
-3. If `number_of_coders` が0である, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
-4. If `scheduler` が小文字の `fifo` または `edf` と完全一致しない, the Codexion program shall 1.1 と同じ1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
+2. If 数値引数のいずれかが、空文字である・(先頭に1つだけ許す `+` を除き)数字(`0`〜`9`)以外の文字を含む(`-`、`+` だけ、`+-5`・`++5` のような2つ目の符号、前後の空白、小数点、`0x` などの表記を含む)・`int` の範囲を超える, the Codexion program shall 不正だった値を示す1行のエラー `Error: invalid argument: <値>`(引数の順で最初の不正な値。空文字は `""` と表示)を標準エラーに出力し、標準出力には何も出さず、シミュレーションを開始せずに終了コード1で終了する
+3. If `number_of_coders` が0である, the Codexion program shall 1.2 と同じ形式の1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
+4. If `scheduler` が小文字の `fifo` または `edf` と完全一致しない, the Codexion program shall 1.2 と同じ形式の1行のエラーを標準エラーに出力し、シミュレーションを開始せずに終了コード1で終了する
 5. When `number_of_coders` 以外の数値引数(`time_to_burnout`・`time_to_compile`・`time_to_debug`・`time_to_refactor`・`number_of_compiles_required`・`dongle_cooldown`)に0が与えられた, the Codexion program shall その値を有効な入力として受け付ける(0 のときの挙動は 5.6・7.2 を参照)
 6. When 数値引数に先頭の0を含む数字列(例: `004`)が与えられた, the Codexion program shall それを10進数として受け付ける
 7. If 引数が不正である, the Codexion program shall 標準出力に何も出力せず、標準エラーにはちょうど1行だけ出力する
+8. When 数値引数の先頭に `+` が1つ付いた数字列(例: `+5`)が与えられた, the Codexion program shall 符号を除いた10進数(`+5` → 5)として受け付ける(その他の条件は 1.2・1.3 と同じ)
 
 ### Requirement 2: コーダーのライフサイクル
 **Objective:** As a 評価者, I want 各コーダーが課題どおりの順序で状態を遷移すること, so that シミュレーションの正しさをログから確認できる
@@ -55,7 +55,7 @@
 6. When ドングルが解放された, the Codexion program shall そのドングルを解放時刻から `dongle_cooldown` ミリ秒が経過するまでどのコーダーにも取得させない
 7. If 全コーダーが同時にドングルを要求した, the Codexion program shall 全コーダーが待ち続けて停止する状態(デッドロック)に陥らない
 8. Where `number_of_coders` が1である, the Codexion program shall そのコーダーに1個のドングルを取得させて `has taken a dongle` を1行出力し、2個目は得られないまま `time_to_burnout` の経過で burnout させる
-   - **[要確認]** 1人ケースで `has taken a dongle` を出すかは未決(`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)。2人以上は2個同時取得なので、モデルに合わせるなら「何も取らずに burnout」になる。本書は現在の実装(`src/thread/coder.c` の `lone_coder`)どおり1行出す形で記載した。
+   - 1人ケースの扱いは `docs/decisions.md` 2026-10-22 決定5 で確定した。
 
 ### Requirement 4: スケジューリング(各ドングルによる裁定)
 **Objective:** As a 評価者, I want 同じドングルへの競合が指定ポリシーで決定的に裁定され、edf で飢餓が起きないこと, so that 公平性とライブネスを確認できる
@@ -64,10 +64,9 @@
 1. The Codexion program shall 各ドングルを、そのドングルの待ち行列の先頭の要求にだけ与え、それも「テーブル上にある(誰も保持していない) かつ クールダウン明け」のときに限る(先頭でないコーダーは、自分の2個のドングルが空いていても待つ)
 2. While `scheduler` が `fifo` である, the Codexion program shall 要求の優先度を、要求を登録した時点で全体共通の通し番号から取った到着番号とし、番号の小さい(先に到着した)要求を先にする
 3. While `scheduler` が `edf` である, the Codexion program shall 要求の優先度を `last_compile_start + time_to_burnout`(未コンパイルのコーダーはシミュレーション開始時刻 + `time_to_burnout`、内部はマイクロ秒精度)とし、期限の早い要求を先にする
-4. If `edf` で期限が同一の要求が複数ある, the Codexion program shall コーダーごとに固定の順位(奇数番号のコーダーが先、同じ偶奇の中では番号の小さい方。例: 5人なら 1, 3, 5, 2, 4)で優先する
-   - **[要確認]** `docs/decisions.md` 2026-10-19「requirements 確定時の決定」1 は、同点を「到着順 → コーダー番号の小さい方」と決めている。作り直し版は到着順を使わず固定順位で決める(理由: `docs/research/2026-10-21_failure-analysis.md` §2・§3。素の番号順では直列化して burnout する)。本書は実装に合わせた。決定記録の更新が必要。
-5. When シミュレーションを開始する, the Codexion program shall 全コーダーの最初の要求を、スレッドを動かし始める前にメインスレッドが 4.4 の順位順に登録する(`fifo` の到着番号もこの順になる)
-6. The Codexion program shall 同じ要求の集合に対して常に同じ裁定結果を返す(優先度と順位による全順序を用い、乱数を用いない)
+4. If 優先度(`edf` の期限)が同一の要求が複数ある, the Codexion program shall 先に到着した要求(要求を登録した時点で全体共通の通し番号から取った到着番号の小さい方)を優先し、それも同じならコーダー番号の小さい方を優先する
+5. When シミュレーションを開始する, the Codexion program shall 全コーダーの最初の要求を、スレッドを動かし始める前(開始ゲートを開ける前)にメインスレッドが「奇数番号のコーダーが先、次に番号順」(例: 5人なら 1, 3, 5, 2, 4)で登録する。開始時の期限は全員等しいので、時刻0の到着順(`fifo` の到着番号も)がこの順になる
+6. The Codexion program shall 同じ要求の集合(優先度と到着順)に対して常に同じ裁定結果を返す(優先度・到着番号・コーダー番号による全順序を用い、乱数を用いない)
 7. While `scheduler` が `edf` でパラメータが実現可能である, the Codexion program shall 特定のコーダーがドングルを回してもらえない飢餓によって burnout しないようにする(原文: "no coder should be starved of dongles and burn out under edf, provided the parameters are feasible"。**実現可能** = 理論上 burnout しない時間割が存在すること(`docs/decisions.md` 2026-10-21)。目安: `time_to_burnout > max(k × (time_to_compile + dongle_cooldown), time_to_compile + time_to_debug + time_to_refactor)`、k は偶数人数なら2、奇数人数なら3。確認には奇数人数・休憩がコンパイルと等しい・余裕が小さい組み合わせを含める。例: `3 700 200 100 100 15 0 edf`、`5 800 200 100 100 20 0 edf`、`7 800 200 100 100 15 0 edf`、`4 410 200 100 100 20 0 edf`、`2 410 200 0 0 10 0 edf`、`200 800 200 200 200 3 0 edf`)
 8. The Codexion program shall 待ち行列の順序付けに、標準ライブラリを使わない自前実装の優先度付きキュー(二分ヒープ)を用いる
 
@@ -128,6 +127,5 @@
 3. The README.md shall Blocking cases handled でデッドロック(Coffman 条件)・飢餓・クールダウン・バーンアウト検出精度・ログ直列化への対処を説明し、Thread synchronization mechanisms で使用した同期プリミティブ(独自のイベントを含む)と、ドングル・ログ・モニター状態への競合防止の具体例を説明する
 4. The README.md shall 課題が決めていない入力ルール(0 の扱い、拒否する表記、エラー表示、終了コード、1人ケース)と、出力先が遅い環境での注意(ログの書き込み待ちが全スレッドを遅らせうること)を記載する
 5. The README.ja.md shall README.md と同じ内容を日本語で提供する
-6. The test suite shall プロジェクト本体の Makefile から独立した `test/`(独自の Makefile、bash と awk のスクリプト)に置かれ、引数検証・挙動(1人ケース、パイプ越しの出力、開始順、スケジューラ順、burnout 最終行、全員達成)・ログの汎用検証(形式、単調性、状態遷移、重複保持なし、クールダウン、burnout 精度)・ライブネス(実現可能/不可能なケースの反復)・サニタイザ(ASan/LSan/UBSan、TSan)を自動で検証できる
-   - **[要確認]** `docs/decisions.md` 2026-10-19「design 確定時の決定」3 は「テストは C のみ」と決めていたが、作り直し版のテストは bash + awk で書かれている。本書は実装に合わせた。
+6. The test suite shall プロジェクト本体の Makefile から独立した `test/`(独自の Makefile と C のテストプログラム。`make -C test` で全てをビルドして実行する。採点対象外なので Norm・使用可能関数の制限は受けない)に置かれ、引数検証・挙動(1人ケース、パイプ越しの出力、開始順、スケジューラ順、burnout 最終行、全員達成)・ログの汎用検証(形式、単調性、状態遷移、重複保持なし、クールダウン、burnout 精度)・ライブネス(実現可能/不可能なケースの反復)・サニタイザ(ASan/LSan/UBSan、TSan)を自動で検証できる
 7. The test suite shall `test/README.md` と `test/README.ja.md` に実行方法と各ファイルの確認内容を記載する

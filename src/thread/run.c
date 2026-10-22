@@ -12,9 +12,11 @@ void	wait_gate(t_sim *s)
 ** All threads are created first and released together, so that every
 ** coder starts from the same timestamp. Every coder requests its dongles
 ** at time 0: these initial requests are posted here, before anyone runs,
-** in rank order (odd-numbered coders first), so the first arbitration is
-** deterministic. With number_of_compiles_required == 0 every coder has
-** already compiled "at least 0 times": the simulation is over at once.
+** odd-numbered coders first, then by number. Their keys are all equal
+** (edf: same deadline), so this posting order is the arrival order that
+** decides the first arbitration, deterministically. With
+** number_of_compiles_required == 0 every coder has already compiled
+** "at least 0 times": the simulation is over at once.
 */
 static void	open_gate(t_sim *s)
 {

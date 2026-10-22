@@ -13,7 +13,6 @@ static void	fill_one(t_sim *s, int i)
 	d->queue.size = 0;
 	d->queue.cap = 2;
 	c->idx = i;
-	c->tie = (int)((long)(i % 2) * s->p.n + i);
 	c->queued = 0;
 	c->left = i;
 	c->right = (int)(((long)i + 1) % s->p.n);

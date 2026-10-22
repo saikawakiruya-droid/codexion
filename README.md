@@ -52,17 +52,22 @@ Output: one line per state change, `timestamp_in_ms X <state>`, with states
 
 ### Input rules (choices left open by the subject)
 
-* Exactly 8 arguments. Each number must be a plain decimal integer made of
-  digits only (`+`, `-`, spaces, decimal points, hexadecimal are rejected)
-  and must fit in an `int`.
+* Exactly 8 arguments. Each number must be a decimal integer made of
+  digits only, optionally preceded by one `+` (`+5` is 5), and must fit in
+  an `int`. `-`, a lone `+`, two signs (`+-5`, `++5`), spaces, decimal
+  points and hexadecimal are rejected.
 * `number_of_coders` must be at least 1. All other numbers may be 0:
   * `time_to_burnout` = 0: a coder that is not compiling burns out at once;
   * `time_to_compile` / `time_to_debug` / `time_to_refactor` /
     `dongle_cooldown` = 0: the phase takes no time;
   * `number_of_compiles_required` = 0: every coder has already compiled
     "at least 0 times", so the simulation ends at once without any output.
-* Invalid input: one line `Error: invalid arguments (usage: ...)` on
-  stderr, nothing on stdout, exit status 1.
+* Invalid value: one line `Error: invalid argument: <value>` on stderr
+  (the first invalid value in argument order; an empty argument is shown
+  as `""`), nothing on stdout, exit status 1.
+* Wrong number of arguments: one line
+  `Error: invalid arguments (usage: ...)` on stderr, nothing on stdout,
+  exit status 1.
 * Exit status is 0 when the simulation ran, whether it ended by a burnout
   or because every coder compiled enough.
 * A compile counts once it is finished: the counter is incremented when the
@@ -85,7 +90,8 @@ local file system, or `/dev/null`.
 
 ### Tests
 
-An independent test suite lives in `test/` (see `test/README.md`):
+An independent test suite of C programs lives in `test/` (see
+`test/README.md`):
 `make -C test` (arguments, behaviour, liveness) and `make -C test sanitize`
 (AddressSanitizer/LeakSanitizer/UBSan and ThreadSanitizer builds).
 
@@ -99,25 +105,25 @@ An independent test suite lives in `test/` (see `test/README.md`):
 * **Requests**: a coder that wants to compile posts one request, with one
   priority, into the queues of both of its dongles. The priority is
   * `edf`: the burnout deadline `last_compile_start + time_to_burnout`;
-  * `fifo`: an arrival ticket from a global counter, taken while both
-    dongles are locked (so tickets follow the order in which requests reach
-    the dongles).
+  * `fifo`: the arrival number of the request.
 
-  **Tie-break** (equal deadlines): a fixed rank, odd-numbered coders first,
-  then the smaller number (for 5 coders: 1, 3, 5, 2, 4). Every coder has a
-  different rank, so the order is total and the policy fully deterministic.
-  Odd before even is the classic way to let neighbours alternate when
-  everybody asks at the same moment, which happens at time 0, when all
-  deadlines are equal.
+  Every request gets an **arrival number** from a global counter, taken
+  while both dongles are locked (so the numbers follow the order in which
+  requests reach the dongles).
+  **Tie-break** (equal deadlines): arrival order, then the smaller coder
+  number. The order is total and the policy deterministic once the arrival
+  order is fixed.
 * **Arbitration by the dongles**: a dongle is granted to the request at the
   top of its heap, once the dongle is on the table and its cooldown has
   elapsed. A coder takes **its two dongles together**, in one critical
   section holding both dongle mutexes, so it needs to be first in both
   queues; otherwise it takes nothing.
 * **Start**: every coder requests its dongles at time 0. These initial
-  requests are posted by the main thread, in rank order, before the start
-  gate opens, so the first arbitration does not depend on the order in which
-  threads happen to start.
+  requests are enqueued by the main thread before the start gate opens,
+  odd-numbered coders first, then by number (for 5 coders: 1, 3, 5, 2, 4).
+  All initial deadlines are equal, so at time 0 the arrival order is that
+  order: the first arbitration does not depend on the order in which
+  threads happen to start, and neighbours alternate.
 * **Waiting**: a coder that cannot take its dongles sleeps on its own event
   (mutex + condition variable + flag). It is woken when one of its two
   neighbours takes or releases dongles (the only events that change its
@@ -148,11 +154,12 @@ away, so the design removes the other two:
   always lower index first, and never waits on a condition while holding
   them. The other locks follow one fixed order:
   dongle -> simulation (`stop` / output) -> coder state, and
-  dongle -> fifo counter. Nobody locks a dongle while holding the
+  dongle -> arrival counter. Nobody locks a dongle while holding the
   simulation, state or event mutex, and event mutexes are never held while
   taking another lock.
 * **Progress.** The scheduler order is one total order over all waiting
-  coders (deadline or ticket, then rank). The coder ranked first among all
+  coders (deadline or arrival number, then arrival, then coder number). The
+  coder first in that order among all
   waiting coders is therefore first in both of its queues, and can only be
   waiting for its dongles to be physically free; they are held by compiling
   coders, which release them after `time_to_compile`, plus the cooldown.
@@ -174,8 +181,9 @@ already in the shared dongle's heap, the returning coder is not first there,
 so it waits, even if both of its own dongles are on the table. The dongle
 stays reserved for the more urgent coder.
 
-The initial requests are posted before any thread starts and the odd-first
-tie-break makes non-adjacent coders start together (1, 3, 5, ...). A first
+The initial requests are enqueued before any thread starts, odd-numbered
+coders first, so with equal deadlines non-adjacent coders start together
+(1, 3, 5, ...). A first
 version without this let thread start-up order decide; with 200 coders
 neighbours then formed chains that serialised the first round and a coder
 burned out with feasible parameters.
@@ -222,7 +230,7 @@ line.
 | `pthread_mutex_t` per coder (`state_mtx`) | `last_start` and `compiles`, shared with the monitor |
 | custom event per coder (`pthread_mutex_t` + `pthread_cond_t` + flag) | waking a waiting or sleeping coder (neighbour change, cooldown end, stop) |
 | `sim_mtx` + `gate` (`pthread_cond_t`) | `stop` flag, output, start gate (`started`) |
-| `seq_mtx` | the `fifo` arrival counter |
+| `seq_mtx` | the global arrival counter (request arrival numbers) |
 
 * **Coder <-> coder (dongles)**: a coder checks and takes its dongles only
   while holding both dongle mutexes, so two neighbours can never both see
@@ -277,6 +285,6 @@ Examples of races this prevents:
 An AI assistant (Claude) was used for this repository: to analyse the
 subject, to discuss the arbitration design (all-or-nothing acquisition,
 strict per-dongle queues, tie-break, start gate), to write the C code, the
-Makefile, the test scripts and this README, and to run and analyse the
+Makefile, the test programs and this README, and to run and analyse the
 liveness and sanitizer experiments. Every design decision is documented
 above so that it can be reviewed and explained.

@@ -1,11 +1,16 @@
 #include "codexion.h"
 
-/* Strict total order: smaller key first, then smaller static rank. */
+/*
+** Strict total order: smaller key first, then earlier arrival (smaller
+** seq), then smaller coder index.
+*/
 static int	req_before(t_req a, t_req b)
 {
 	if (a.key != b.key)
 		return (a.key < b.key);
-	return (a.tie < b.tie);
+	if (a.seq != b.seq)
+		return (a.seq < b.seq);
+	return (a.id < b.id);
 }
 
 static void	heap_swap(t_heap *h, int i, int j)
