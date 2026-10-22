@@ -1,7 +1,7 @@
 # build artifacts
 *.o
-codexion
-test/test_parse_args
+/codexion
+/test/test_parse_args
 
 # subject PDF (not redistributed)
 *.pdf
