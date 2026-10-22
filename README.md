@@ -71,6 +71,18 @@ Output: one line per state change, `timestamp_in_ms X <state>`, with states
 * With one coder there is one dongle: the coder takes it
   (`has taken a dongle`), can never get a second one, and burns out.
 
+### Notes / limitations: output target
+
+The log is written synchronously and serialized: every `write(2)` is done
+while holding the mutex that every log line, the `stop` check and the
+burnout report also need, so a slow write delays all threads. With many
+coders (e.g. 200) and a slow output target, such as a network or shared
+folder (WSL's `/mnt/c`, where one write can take about 0.4 ms) or a slow
+terminal, the time spent writing the log can delay the simulation enough to
+cause burnouts, and late `burned out` lines. When evaluating large numbers
+of coders, send the output to a terminal, a pipe (`| cat`), a file on a
+local file system, or `/dev/null`.
+
 ### Tests
 
 An independent test suite lives in `test/` (see `test/README.md`):
@@ -113,7 +125,9 @@ An independent test suite lives in `test/` (see `test/README.md`):
   timeout at the end of a dongle's cooldown.
 * **Logging**: every line is built in a local buffer and written with one
   `write(2)` call while holding the simulation mutex, which also protects
-  the `stop` flag.
+  the `stop` flag. When a coder takes its dongles, its two
+  `has taken a dongle` lines and its `is compiling` line (same timestamp)
+  are built in one buffer and written with a single `write(2)`.
 * **Monitor**: every 0.5 ms it reads, under each coder's state mutex, the
   last compile start and the number of compiles; it reports a burnout when
   `now - last_compile_start > time_to_burnout`, or stops the simulation when
@@ -190,7 +204,8 @@ as soon as the simulation stops.
 ### Log serialisation
 
 All output goes through one mutex. Each line is one `write()` of a fully
-formatted buffer: no stdio buffering, so lines appear immediately even
+formatted buffer (the three lines printed when a coder takes its dongles
+share one buffer and one `write()`): no stdio buffering, so lines appear immediately even
 through a pipe, and never interleave. The timestamp is read inside the
 critical section, so timestamps never go backwards. A coder prints
 `is debugging` before giving its dongles back, so a neighbour's

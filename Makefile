@@ -15,6 +15,7 @@ SRCS		= main.c \
 			  time.c \
 			  event.c \
 			  log.c \
+			  log_fmt.c \
 			  heap.c \
 			  heap_ops.c \
 			  dongle.c \

@@ -10,6 +10,9 @@
 /* Polling period of the monitor thread (microseconds). */
 # define MONITOR_PERIOD_US 500
 
+/* Size of the buffer for one log line, newline included (log_fmt.c). */
+# define LOG_LINE_MAX 96
+
 /*
 ** A request waiting in a dongle queue. Lower (key, tie) = served first.
 ** key: deadline (edf) or arrival ticket (fifo); tie: static rank of the
@@ -113,12 +116,13 @@ void		event_wait(t_event *ev, long long until);
 void		sleep_until(t_coder *c, long long until);
 void		wait_stop(t_coder *c);
 
-/* run.c, log.c */
+/* run.c, log.c, log_fmt.c */
 int			sim_stopped(t_sim *s);
 void		sim_set_stop(t_sim *s);
 void		log_state(t_coder *c, const char *msg);
 int			log_burnout(t_coder *c);
 long long	log_take(t_coder *c);
+int			log_fmt_line(char *buf, t_coder *c, long long ts, const char *msg);
 
 /* heap.c, heap_ops.c */
 void		heap_sift_up(t_heap *h, int i);
