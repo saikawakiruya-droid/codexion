@@ -95,9 +95,9 @@
 - **Selected Approach**: mutex + 条件変数 + フラグ。両隣の取得・解放、停止で通知し、クールダウン明けは時間付き待ち。時間待ち(compile/debug/refactor)も同じイベントで待つので、停止で即座に戻る。
 - **Rationale**: 判定を変えうるのは両隣の動きだけなので、通知先が2人に限られる。フラグ方式で通知の取りこぼしがない。
 
-### Decision: ログ・停止・ゲートを `sim_mtx` 1本で守り、1回の `write()` で出す
+### Decision: ログ・停止・ゲートを `simulation_mutex` 1本で守り、1回の `write()` で出す
 - **Context**: 要件 5.4〜5.6, 6.2〜6.6。
-- **Selected Approach**: すべてのログは `sim_mtx` の中で時刻を取り、`stop` を確認し、ローカルバッファを `write(1, ...)` 1回で出す。コンパイル開始時は取得2行 + `is compiling` を1回の `write()` にまとめ、同じ区間で `last_start` を書く。burnout は同じ区間で期限を再確認し、`stop = 1` と出力を行う。
+- **Selected Approach**: すべてのログは `simulation_mutex` の中で時刻を取り、`stop` を確認し、ローカルバッファを `write(1, ...)` 1回で出す。コンパイル開始時は取得2行 + `is compiling` を1回の `write()` にまとめ、同じ区間で `last_start` を書く。burnout は同じ区間で期限を再確認し、`stop = 1` と出力を行う。
 - **Rationale**: 出力・判定・停止が1つの直列化点に集まり、単調性・停止後ログなし・burnout とコンパイル開始の競合をまとめて説明できる。`printf` はパイプやファイルで全バッファリングになり、`fflush` はホワイトリスト外(2026-10-19 決定)。
 - **Trade-offs**: 出力先が遅いと全スレッドが待つ(Risks)。
 

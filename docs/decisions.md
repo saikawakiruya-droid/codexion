@@ -409,3 +409,22 @@ T03/T04着手時に、上記「要検討」の3項目について最終決定し
    実機の要素外し実験の版 c(同点=到着順+開始時の一括投入)で、飢餓防止の効果が保たれることを確認済み(failure-analysis §3.1)。
 4. テストは C で書く(2026-10-19 design 決定3)。bash+awk のテストを C に置き換える。
 5. 1人のとき: 1本取って `has taken a dongle` を1行出し、burnout(2026-10-19 決定4。作り直し版はすでにこの動作)。
+
+## 2026-10-28: 短縮した識別子を省略しない名前に統一する
+
+**決定**(ユーザー指示・範囲もユーザーが選択): `src/` と `include/` の型・構造体メンバー・関数・マクロ・引数・ローカル変数の
+短縮名を、省略しない英単語に直す。ループ変数の `i`・`j` と、C で慣習的な `argc`・`argv`・`id` は残す。
+ファイル名も `heap_ops.c` → `heap_operations.c`、`log_fmt.c` → `log_format.c` に変える。
+- 主な対応: `t_sim` → `t_simulation`(メンバー `sim` → `simulation`)、`t_req` → `t_request`、`mtx` → `mutex`、
+  `sim_mtx` → `simulation_mutex`、`seq_mtx` → `sequence_mutex`、`avail_at` → `available_at`、`cap` → `capacity`、
+  `seq` → `sequence`、`ev` → `event`、`idx` → `index`、`n_mtx_ok` → `initialized_count`、`req_pool` → `request_pool`
+- `t_params` のメンバーは課題の引数名に合わせる(`number_of_coders`、`time_to_burnout`、…、`dongle_cooldown`、`scheduler`)
+- 関数: `sim_*` → `simulation_*`(`sim_init` → `simulation_initialize`)、`parse_args` → `parse_arguments`、
+  `now_us` → `now_microseconds`、`us_to_ts` → `microseconds_to_timespec`、`pair_ids` → `pair_dongle_ids`、
+  `log_fmt_line` → `log_format_line` など。マクロ: `SCHEDULER_FIFO`/`SCHEDULER_EDF`、`MONITOR_PERIOD_MICROSECONDS`
+- README・`.kiro/specs`・`implementation_plan.md` の名前も合わせた。`decisions.md`・`bugs.md`・調査記録・会話ログは当時の記録として旧名のまま残す。
+- `test/` のテストプログラムは実行ファイルだけを使うので対象外(テスト側の短縮名は今回は直していない)。
+
+**理由**: 読みやすさ。名前から役割が分かるようにする。
+**検討した代替案**: 型・メンバー・関数名だけ直してローカル変数は残す / `t_params` のメンバーだけ引数名に合わせる。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test`(args・behaviour・liveness)と `make -C test sanitize` がすべて合格。

@@ -92,9 +92,9 @@ C のテストプログラムによる独立したテストスイートが `test
 
 * **スレッド**: コーダーごとに1スレッド、監視スレッド1つ、そしてそれらを生成し、
   開始ゲートを開け、join して全てを解放するメインスレッド。
-* **ドングル**: 各ドングルは mutex で状態を保護する: `held`、`avail_at`
+* **ドングル**: 各ドングルは mutex で状態を保護する: `held`、`available_at`
   (解放時刻 + クールダウン)、待ちリクエストの**二分最小ヒープ**
-  (`src/dongle/heap.c`、`src/dongle/heap_ops.c`)。
+  (`src/dongle/heap.c`、`src/dongle/heap_operations.c`)。
 * **リクエスト**: compile したいコーダーは、同じ優先度のリクエストを自分の
   2本のドングルの待ち行列に1つずつ入れる。優先度は
   * `edf`: burnout 期限 `last_compile_start + time_to_burnout`;
@@ -170,8 +170,8 @@ compile 1回分まるごと取られてはならない。緊急の隣人のリ�
 
 ### ドングルのクールダウン
 
-コーダーがドングルを解放すると `avail_at` は `解放時刻 + dongle_cooldown` になる。
-`avail_at` が未来のドングルは与えられず、待ち行列の先頭のコーダーはその時刻まで
+コーダーがドングルを解放すると `available_at` は `解放時刻 + dongle_cooldown` になる。
+`available_at` が未来のドングルは与えられず、待ち行列の先頭のコーダーはその時刻まで
 時間指定で待ってから再確認する。
 
 ### 正確な burnout 検出
@@ -199,11 +199,11 @@ stdio のバッファリングがないのでパイプ越しでも即座に表�
 
 | プリミティブ | 保護対象・用途 |
 | --- | --- |
-| ドングルごとの `pthread_mutex_t` | そのドングルの `held`、`avail_at`、リクエストヒープ |
-| コーダーごとの `pthread_mutex_t`(`state_mtx`) | 監視と共有する `last_start` と `compiles` |
+| ドングルごとの `pthread_mutex_t` | そのドングルの `held`、`available_at`、リクエストヒープ |
+| コーダーごとの `pthread_mutex_t`(`state_mutex`) | 監視と共有する `last_start` と `compiles` |
 | コーダーごとの自作イベント(`pthread_mutex_t` + `pthread_cond_t` + フラグ) | 待機中・睡眠中のコーダーを起こす(隣人の変化、クールダウン終了、終了) |
-| `sim_mtx` + `gate`(`pthread_cond_t`) | `stop` フラグ、出力、開始ゲート(`started`) |
-| `seq_mtx` | グローバルな到着カウンタ(リクエストの到着番号) |
+| `simulation_mutex` + `gate`(`pthread_cond_t`) | `stop` フラグ、出力、開始ゲート(`started`) |
+| `sequence_mutex` | グローバルな到着カウンタ(リクエストの到着番号) |
 
 * **コーダー間(ドングル)**: コーダーは両ドングルの mutex を持っている間だけ
   確認と取得を行うので、隣り合う2人が共有ドングルを同時に空きと見て取ることは
@@ -212,11 +212,11 @@ stdio のバッファリングがないのでパイプ越しでも即座に表�
   待つ側は `flag == 0` の間 `pthread_cond_wait` / `pthread_cond_timedwait` で眠り、
   起きたらフラグを戻す。判断してから眠るまでの間に送られた通知はフラグが立った
   ままなので失われず、偽の起床は再確認を1回増やすだけである。
-* **コーダーと監視**: コーダーは `last_start` と `compiles` を `state_mtx` の下で
+* **コーダーと監視**: コーダーは `last_start` と `compiles` を `state_mutex` の下で
   書き、監視は同じ mutex の下で両方を読むので、更新途中の値を見ることはない。
-  監視は `sim_mtx` の下(`burned out` を出力するクリティカルセクション)で
+  監視は `simulation_mutex` の下(`burned out` を出力するクリティカルセクション)で
   `stop` を立ててシミュレーションを止め、全コーダーのイベントに通知する。
-  コーダーは毎回のログ出力の前と毎回の待機ループで `sim_mtx` の下で `stop` を
+  コーダーは毎回のログ出力の前と毎回の待機ループで `simulation_mutex` の下で `stop` を
   確認し、リクエストを取り下げて戻る。メインスレッドは全スレッドを join してから
   mutex を破棄しメモリを解放する。
 * **開始ゲート**: スレッドは、メインスレッドが全員を生成し、開始時刻を設定し、
@@ -229,8 +229,8 @@ stdio のバッファリングがないのでパイプ越しでも即座に表�
   見る(そして解放後の通知で起こされる)か、クールダウン込みの解放済み状態を
   完全な形で見るかのどちらかで、書きかけの状態を見ることはない。
 * コーダー3が期限ちょうどに compile を始めるのと同時に、監視がそのコーダーを確認
-  している。新しい `last_start` は `is compiling` を出力する `sim_mtx` の区間内で
-  書かれ、監視も `sim_mtx` の区間内で期限を再確認して `burned out` を出力する。
+  している。新しい `last_start` は `is compiling` を出力する `simulation_mutex` の区間内で
+  書かれ、監視も `simulation_mutex` の区間内で期限を再確認して `burned out` を出力する。
   監視が新しい compile 開始を見るか、先に `burned out` を出力して
   `is compiling` が出力されないかのどちらかである。同じ期限について、compile を
   始めたコーダーが burnout と報告されるログになることはない。

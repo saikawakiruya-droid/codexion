@@ -2,7 +2,7 @@
 
 ## Project Description (Input)
 - **誰が困っているか**: 42課題「Codexion」に取り組む学習者(本リポジトリの作者)。予定変更により、必須部分を短期間で完成させる必要がある。
-- **現状**: 引数パース・バリデーション(`src/parse_args.c`, `src/arg_error.c`, `codexion.h`, `main.c`)、最小限の `Makefile`、`test/` の parse_args テスト(22ケース)のみ実装済み。シミュレーション本体(スレッド・ドングル同期・スケジューラ・モニター・終了処理)は未実装。既存の要件整理・設計決定は `docs/requirements_spec.md`, `docs/decisions.md`, `docs/tickets.md` にある。
+- **現状**: 引数パース・バリデーション(`src/parse_arguments.c`, `src/arg_error.c`, `codexion.h`, `main.c`)、最小限の `Makefile`、`test/` の parse_arguments テスト(22ケース)のみ実装済み。シミュレーション本体(スレッド・ドングル同期・スケジューラ・モニター・終了処理)は未実装。既存の要件整理・設計決定は `docs/requirements_spec.md`, `docs/decisions.md`, `docs/tickets.md` にある。
 - **何を変えるか**: C/pthread で必須部分を完成させる。N人のコーダーがN個のUSBドングルを円環で共有し、compile(2ドングル保持)→debug→refactor を繰り返す。burnout 監視モニタースレッド(10ms以内のログ)、`dongle_cooldown`、`fifo`/`edf` スケジューラ(自前ヒープの優先度付きキュー)、ログ直列化、終了条件(全員が規定回数コンパイル or burnout)、全リソース解放、42 Norm 準拠、README(英語版 `README.md` + 日本語版 `README.ja.md`)。
 
 ## Introduction

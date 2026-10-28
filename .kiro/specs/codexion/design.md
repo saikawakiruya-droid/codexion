@@ -22,7 +22,7 @@
 
 ### This Spec Owns
 - 引数の検証規則とエラー表示(`src/setup/parse.c`, `src/main.c`)。
-- シミュレーションの全状態(`t_sim`, `t_coder`, `t_dongle`, `t_heap`, `t_event`)と、そのロック規約。
+- シミュレーションの全状態(`t_simulation`, `t_coder`, `t_dongle`, `t_heap`, `t_event`)と、そのロック規約。
 - ログの形式・直列化・停止との整合。
 - `Makefile`、`README.md` / `README.ja.md`、`test/` の独立テストスイート。
 
@@ -37,7 +37,7 @@
 
 ### Revalidation Triggers
 - ロック順・裁定条件(`check_take`)・優先度や同点の決め方(到着番号)・初期要求の投入順を変えたとき → デッドロック/飢餓の論証と `test/test_liveness.c`・`test/check_log.c` の `check_order` を見直す。
-- ログの出力単位や `sim_mtx` の使い方を変えたとき → 要件 5.2・5.6・6.x と Known Limitations を見直す。
+- ログの出力単位や `simulation_mutex` の使い方を変えたとき → 要件 5.2・5.6・6.x と Known Limitations を見直す。
 - 引数規則を変えたとき → README の Input rules と `test/test_args.c` を合わせる。
 
 ## Architecture
@@ -51,30 +51,30 @@ graph TB
     subgraph Coders[coder threads x N]
         C1[coder i]
     end
-    C1 -->|lock both, enqueue, check_take| D[dongle i and i+1<br/>mtx, held, avail_at, heap]
-    C1 -->|log_take, log_state| Log[sim_mtx<br/>stop, output, gate]
-    C1 -->|event_wait| Ev[own event<br/>mtx, cond, flag]
+    C1 -->|lock both, enqueue, check_take| D[dongle i and i+1<br/>mutex, held, available_at, heap]
+    C1 -->|log_take, log_state| Log[simulation_mutex<br/>stop, output, gate]
+    C1 -->|event_wait| Ev[own event<br/>mutex, condition, flag]
     C1 -->|notify| EvN[neighbour events]
-    Monitor[monitor thread] -->|read under state_mtx| St[coder state<br/>last_start, compiles]
-    Monitor -->|log_burnout, sim_set_stop| Log
+    Monitor[monitor thread] -->|read under state_mutex| St[coder state<br/>last_start, compiles]
+    Monitor -->|log_burnout, simulation_set_stop| Log
     Monitor -->|notify_all| Ev
 ```
 
 - **選んだ方式**: ドングルごとの待ち行列(二分ヒープ)+ 要求を両方の行列に同じ優先度で登録 + 両方の先頭なら2本同時に取得。裁定の主体は各ドングル(課題「arbitration policy used by dongles」)で、取得は all-or-nothing。
 - **待機**: コーダーごとの独自イベント(mutex + 条件変数 + フラグ)。起こすのは、両隣の取得・解放、停止、クールダウン明けのタイムアウト。
-- **直列化点**: `sim_mtx` が `stop` フラグ・ログ出力・開始ゲートをまとめて守る。
+- **直列化点**: `simulation_mutex` が `stop` フラグ・ログ出力・開始ゲートをまとめて守る。
 
 ### Lock Order(全体で固定)
 
 ```
-dongle mtx(番号の小さい方) → dongle mtx(大きい方) → sim_mtx → state_mtx
-dongle mtx → seq_mtx
-event mtx は末端(保持中に他のロックを取らない)
+dongle mutex(番号の小さい方) → dongle mutex(大きい方) → simulation_mutex → state_mutex
+dongle mutex → sequence_mutex
+event mutex は末端(保持中に他のロックを取らない)
 ```
-- ドングル mutex は `pair_ids()` で昇順に並べてから `lock_dongles()` で取る。1人のコーダーが持つドングル mutex は自分の2本だけ。
-- `sim_mtx`・`state_mtx`・event mtx を持ったままドングル mutex を取る箇所はない。
+- ドングル mutex は `pair_dongle_ids()` で昇順に並べてから `lock_dongles()` で取る。1人のコーダーが持つドングル mutex は自分の2本だけ。
+- `simulation_mutex`・`state_mutex`・event mutex を持ったままドングル mutex を取る箇所はない。
 - ドングル mutex を持ったまま条件変数で待つ箇所はない(`attempt()` が解錠してから `event_wait()`)。
-- モニターは `state_mtx` を単独で取るか、`sim_mtx → state_mtx` の順で取る。
+- モニターは `state_mutex` を単独で取るか、`simulation_mutex → state_mutex` の順で取る。
 
 ### Technology Stack
 
@@ -96,7 +96,7 @@ src/
 ├── main.c              # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
 ├── setup/
 │   ├── parse.c         # 引数の検証(先頭 + 可・数字のみ、int 範囲、coders>=1、fifo|edf)
-│   └── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、sim_destroy
+│   └── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、simulation_destroy
 ├── thread/
 │   ├── run.c           # スレッド生成、開始ゲート、初期要求の投入、join、stop フラグ
 │   ├── event.c         # 独自イベント(notify/wait)、停止で中断する sleep
@@ -104,14 +104,14 @@ src/
 │   └── monitor.c       # モニタースレッド(burnout・全員達成の判定)
 ├── dongle/
 │   ├── heap.c          # 二分ヒープの比較・sift_up/down・先頭
-│   ├── heap_ops.c      # push、任意要素の削除
+│   ├── heap_operations.c      # push、任意要素の削除
 │   ├── dongle.c        # ドングル mutex の昇順ロック/解錠、両隣の通知
 │   ├── request.c       # 要求の優先度、両方の行列への登録・削除、解放(クールダウン)
 │   └── acquire.c       # 取得判定(check_take)と待機ループ(coder_acquire)
 └── util/
-    ├── time.c          # now_us(), µs → timespec
-    ├── log.c           # sim_mtx 下の1回の write()(write_lines)、log_take / log_state / log_burnout
-    └── log_fmt.c       # 1行の整形(log_fmt_line、最大 LOG_LINE_MAX バイト)。出力はしない
+    ├── time.c          # now_microseconds(), µs → timespec
+    ├── log.c           # simulation_mutex 下の1回の write()(write_lines)、log_take / log_state / log_burnout
+    └── log_format.c       # 1行の整形(log_format_line、最大 LOG_LINE_MAX バイト)。出力はしない
 Makefile                # NAME/all/clean/fclean/re、obj/ にサブフォルダごとに分割コンパイル
 README.md, README.ja.md
 test/               # 独立テストスイート(Testing Strategy 参照)
@@ -119,7 +119,7 @@ test/               # 独立テストスイート(Testing Strategy 参照)
 
 ## System Flows
 
-### 開始(`sim_run` / `open_gate`)
+### 開始(`simulation_run` / `open_gate`)
 ```mermaid
 sequenceDiagram
     participant M as main
@@ -127,14 +127,14 @@ sequenceDiagram
     participant C as coders
     M->>Mon: pthread_create (wait_gate で待機)
     M->>C: pthread_create x N (wait_gate で待機)
-    M->>M: start = now_us(), 全員の last_start = start
+    M->>M: start = now_microseconds(), 全員の last_start = start
     M->>M: 初期要求を奇数番号から登録 (1,3,5,...,2,4,...) = 到着順
     M->>M: required == 0 なら stop = 1
     M->>C: started = 1, broadcast(gate)
     M->>Mon: (同上)
     M->>M: join(monitor), join(coders)
 ```
-- スレッド生成に失敗した場合も `sim_set_stop` してからゲートを開け、生成済みのスレッドだけ join する。
+- スレッド生成に失敗した場合も `simulation_set_stop` してからゲートを開け、生成済みのスレッドだけ join する。
 - 初期要求をメインスレッドがゲートを開ける前に「奇数番号が先、次に番号順」で入れるため、時刻0の到着順はこの順になり、最初の裁定はスレッドの起動順に左右されない。
 
 ### コーダーの1サイクル(`coder_routine`)
@@ -160,7 +160,7 @@ flowchart TD
     S -- yes --> W0[両ヒープから取り下げ → 0]
     S -- no --> K{check_take}
     K -- どちらか held / どちらかで先頭でない --> X[wake = -1]
-    K -- 両方先頭・空き、クールダウン中 --> Y[wake = 遅い方の avail_at]
+    K -- 両方先頭・空き、クールダウン中 --> Y[wake = 遅い方の available_at]
     K -- 両方先頭・空き・明け --> T[両ヒープから削除し held = 1 x2 → 1]
     X --> U[解錠 → event_wait まで待つ] --> B
     Y --> U
@@ -168,24 +168,24 @@ flowchart TD
 ```
 
 ### モニター(`monitor_routine`)
-- ゲート通過後、停止するまで 0.5ms(`MONITOR_PERIOD_US`)ごとに全コーダーを番号順に確認する。
-- 各コーダーの `last_start` と `compiles` を `state_mtx` の下で読み、`now - last_start > time_to_burnout` なら `log_burnout()` を呼ぶ。`log_burnout()` は `sim_mtx → state_mtx` の下で期限を読み直し、まだ超過していれば `stop = 1` と `burned out` 出力を同じ臨界区間で行う。
-- burnout がなく全員の `compiles >= required` なら `sim_set_stop()`(メッセージなし)。
+- ゲート通過後、停止するまで 0.5ms(`MONITOR_PERIOD_MICROSECONDS`)ごとに全コーダーを番号順に確認する。
+- 各コーダーの `last_start` と `compiles` を `state_mutex` の下で読み、`now - last_start > time_to_burnout` なら `log_burnout()` を呼ぶ。`log_burnout()` は `simulation_mutex → state_mutex` の下で期限を読み直し、まだ超過していれば `stop = 1` と `burned out` 出力を同じ臨界区間で行う。
+- burnout がなく全員の `compiles >= required` なら `simulation_set_stop()`(メッセージなし)。
 - ループを抜けたら全コーダーのイベントに通知する。
 
 ## Requirements Traceability
 
 | Requirement | Summary | Components | Interfaces | Flows |
 |-------------|---------|------------|------------|-------|
-| 1.1 | 個数違いは usage の1行エラー・終了コード1 | parse, main | `parse_args`(-1), `fail` | — |
-| 1.2 | 数字以外・空・int 超過を拒否し `Error: invalid argument: <値>` | parse, main | `parse_uint`, `bad_value` | — |
-| 1.3 | coders = 0 を拒否 | parse, main | `parse_args`, `bad_value` | — |
-| 1.4 | scheduler 完全一致 | parse | `parse_sched` | — |
-| 1.5 | coders 以外の 0 を受理 | parse | `parse_uint` | — |
-| 1.6 | 先頭0を受理 | parse | `parse_uint` | — |
+| 1.1 | 個数違いは usage の1行エラー・終了コード1 | parse, main | `parse_arguments`(-1), `fail` | — |
+| 1.2 | 数字以外・空・int 超過を拒否し `Error: invalid argument: <値>` | parse, main | `parse_unsigned_int`, `bad_value` | — |
+| 1.3 | coders = 0 を拒否 | parse, main | `parse_arguments`, `bad_value` | — |
+| 1.4 | scheduler 完全一致 | parse | `parse_scheduler` | — |
+| 1.5 | coders 以外の 0 を受理 | parse | `parse_unsigned_int` | — |
+| 1.6 | 先頭0を受理 | parse | `parse_unsigned_int` | — |
 | 1.7 | 不正時は stdout なし・stderr 1行 | main | `fail`, `bad_value` | — |
-| 1.8 | 先頭の `+` 1つを受理 | parse | `parse_uint` | — |
-| 2.1 | 1コーダー = 1スレッド | run, coder | `sim_run`, `coder_routine` | 開始 |
+| 1.8 | 先頭の `+` 1つを受理 | parse | `parse_unsigned_int` | — |
+| 2.1 | 1コーダー = 1スレッド | run, coder | `simulation_run`, `coder_routine` | 開始 |
 | 2.2 | 全員同時開始、last_start 初期値 | run | `open_gate`, `wait_gate` | 開始 |
 | 2.3 | 2本保持でコンパイル | coder, log | `compile_debug_refactor`, `log_take` | サイクル |
 | 2.4 | is debugging → 返却 → debug | coder, request | `coder_release` | サイクル |
@@ -198,17 +198,17 @@ flowchart TD
 | 3.3 | ドングル mutex で重複保持なし | dongle, acquire | `lock_dongles`, `check_take` | 取得 |
 | 3.4 | 2本同時取得、片方保持で待たない | acquire | `attempt`, `take_dongles` | 取得 |
 | 3.5 | 両方の行列に同じ優先度で登録 | request | `coder_enqueue` | 取得 |
-| 3.6 | クールダウン | request, acquire | `coder_release`(`avail_at`)、`check_take` | 取得 |
+| 3.6 | クールダウン | request, acquire | `coder_release`(`available_at`)、`check_take` | 取得 |
 | 3.7 | デッドロックなし | acquire, dongle | ロック順、all-or-nothing | 取得 |
 | 3.8 | 1人ケース | coder | `lone_coder` | サイクル |
 | 4.1 | 先頭の要求にだけ与える | acquire, heap | `check_take`, `heap_top_id` | 取得 |
-| 4.2 | fifo = 全体の到着番号 | request | `next_seq`(`seq_mtx`), `coder_enqueue` | 取得 |
+| 4.2 | fifo = 全体の到着番号 | request | `next_sequence`(`sequence_mutex`), `coder_enqueue` | 取得 |
 | 4.3 | edf = 期限 | request | `coder_enqueue` | 取得 |
-| 4.4 | 同点は到着順 → コーダー番号 | request, heap | `t_req.seq`, `req_before` | — |
+| 4.4 | 同点は到着順 → コーダー番号 | request, heap | `t_request.sequence`, `request_before` | — |
 | 4.5 | 初期要求を奇数番号から投入 | run | `open_gate` | 開始 |
-| 4.6 | 決定的な全順序 | heap | `req_before` | — |
+| 4.6 | 決定的な全順序 | heap | `request_before` | — |
 | 4.7 | edf で飢餓なし | acquire, request, run | 飢餓論証 | 取得・開始 |
-| 4.8 | 自前ヒープ | heap, heap_ops | `heap_push`, `heap_remove`, `heap_sift_*` | — |
+| 4.8 | 自前ヒープ | heap, heap_operations | `heap_push`, `heap_remove`, `heap_sift_*` | — |
 | 5.1 | burnout 判定 | monitor, log | `check_coder`, `log_burnout` | モニター |
 | 5.2 | 10ms 以内 | monitor | 0.5ms 周期 | モニター |
 | 5.3 | 独立したモニター | monitor | `monitor_routine` | モニター |
@@ -216,25 +216,25 @@ flowchart TD
 | 5.5 | burned out は1行 | log | `stop` を同じ臨界区間で確認 | モニター |
 | 5.6 | 直前のコンパイル開始と競合しない | log | `log_burnout` の再確認、`log_take` | モニター |
 | 5.7 | burnout = 0 | monitor | `check_coder` | モニター |
-| 6.1 | 5形式 | log, log_fmt | `log_fmt_line` | — |
-| 6.2 | 1回の write、mutex で直列化 | log | `write_lines`, `sim_mtx` | — |
+| 6.1 | 5形式 | log, log_format | `log_format_line` | — |
+| 6.2 | 1回の write、mutex で直列化 | log | `write_lines`, `simulation_mutex` | — |
 | 6.3 | taken x2 + compiling を1回で | log | `log_take` | サイクル |
-| 6.4 | 時刻の単調性 | log | 時刻を `sim_mtx` 内で取得 | — |
+| 6.4 | 時刻の単調性 | log | 時刻を `simulation_mutex` 内で取得 | — |
 | 6.5 | 停止後ログなし | log | `stop` 確認 | — |
 | 6.6 | バッファなし出力 | log | `write(2)` | — |
 | 6.7 | 隣の取得は is debugging の後 | coder | ログ → `coder_release` の順 | サイクル |
 | 7.1 | 全員達成で停止 | monitor, coder | `check_coder`, `compiles++` | モニター |
 | 7.2 | required = 0 | run | `open_gate`(開始前に `stop = 1`) | 開始 |
 | 7.3 | 全員に通知して join | monitor, event, run | `notify_all`, `sleep_until`, `pthread_join` | — |
-| 7.4 | 全資源の解放 | init | `sim_destroy` | — |
+| 7.4 | 全資源の解放 | init | `simulation_destroy` | — |
 | 7.5 | 実行後は終了コード0 | main | `main` | — |
-| 7.6 | 失敗時の後始末と終了コード1 | init, run, main | `sim_init`, `init_one`, `sim_run` | 開始 |
+| 7.6 | 失敗時の後始末と終了コード1 | init, run, main | `simulation_initialize`, `initialize_one`, `simulation_run` | 開始 |
 | 8.1 | 警告なしビルド | Makefile | `CFLAGS` | — |
 | 8.2 | Makefile ルール・再リンクなし | Makefile | `obj/` 依存 | — |
-| 8.3 | グローバル変数なし | 全体 | 状態は `t_sim` に集約 | — |
+| 8.3 | グローバル変数なし | 全体 | 状態は `t_simulation` に集約 | — |
 | 8.4 | ホワイトリスト | 全体 | — | — |
 | 8.5 | 異常終了なし | 全体 | — | — |
-| 8.6 | リークなし | init | `sim_destroy` | — |
+| 8.6 | リークなし | init | `simulation_destroy` | — |
 | 8.7 | データ競合なし | 全体 | ロック規約(Data Models) | — |
 | 8.8 | norminette | 全体 | 1ファイル5関数以内など | — |
 | 9.1 | README 1行目 | README | — | — |
@@ -253,81 +253,81 @@ flowchart TD
 | init | 確保・初期化・破棄 | 3.1, 3.2, 7.4, 7.6, 8.6 | — |
 | run | 生成、ゲート、初期要求、join、stop | 2.1, 2.2, 4.5, 7.2, 7.3 | request, monitor, coder |
 | time / event | 時刻、独自イベント、中断可能な sleep | 2.3〜2.5, 7.3 | — |
-| log / log_fmt | 直列化出力、停止との整合 | 5.4〜5.6, 6.x | — |
-| heap / heap_ops | 二分ヒープ | 4.1, 4.6, 4.8 | — |
+| log / log_format | 直列化出力、停止との整合 | 5.4〜5.6, 6.x | — |
+| heap / heap_operations | 二分ヒープ | 4.1, 4.6, 4.8 | — |
 | dongle / request / acquire | ロック、登録、裁定、取得、解放 | 3.3〜3.7, 4.1〜4.3, 4.7 | heap, event, log |
 | coder | ライフサイクル、1人ケース | 2.x, 3.8, 6.7 | acquire, log, event |
 | monitor | burnout・全員達成、停止通知 | 5.x, 7.1, 7.3 | log, event |
 
 ### parse / main
 ```c
-int	parse_args(int argc, char **argv, t_params *p);
+int	parse_arguments(int argc, char **argv, t_params *p);
 /* 0 = OK, -1 = 個数違い, k (1..8) = 最初の不正な値の argv 添字 */
 ```
-- `argc == 9`、7個の数値は `parse_uint`(先頭に `+` を1つだけ許し、その後は空でない数字だけの列、`INT_MAX` 以下。`+` だけ・`+-5`・`++5` は不正)、`n >= 1`(1個目の直後に確認)、scheduler は `strcmp` で `fifo`/`edf`。引数の順で最初の不正な値の添字を返す。
+- `argc == 9`、7個の数値は `parse_unsigned_int`(先頭に `+` を1つだけ許し、その後は空でない数字だけの列、`INT_MAX` 以下。`+` だけ・`+-5`・`++5` は不正)、`n >= 1`(1個目の直後に確認)、scheduler は `strcmp` で `fifo`/`edf`。引数の順で最初の不正な値の添字を返す。
 - `main` は失敗時に `fprintf(stderr, ...)` を1回だけ呼び、1 を返す。個数違いは `Error: invalid arguments (usage: ...)`、不正な値は `bad_value` が `Error: invalid argument: <値>`(空文字は `""`)を出す。その他は `Error: initialisation failed`、`Error: thread creation failed`。
 
 ### init
 ```c
-int		sim_init(t_sim *s);     /* 0 = OK。失敗時は自分で部分解放して 1 */
-void	sim_destroy(t_sim *s);  /* n_mtx_ok 個ぶんの mutex/cond と全体の mutex/cond を破棄し、配列を free */
+int		simulation_initialize(t_simulation *simulation);     /* 0 = OK。失敗時は自分で部分解放して 1 */
+void	simulation_destroy(t_simulation *simulation);  /* initialized_count 個ぶんの mutex/cond と全体の mutex/cond を破棄し、配列を free */
 ```
-- 配列: `dongles[n]`, `coders[n]`, `req_pool[2n]`(各ドングルのヒープは `req_pool + 2i`、容量2)。1本のドングルを使うのは隣接2人だけで、各コーダーの要求は常に1件以下なので容量2で足りる。
+- 配列: `dongles[n]`, `coders[n]`, `request_pool[2n]`(各ドングルのヒープは `request_pool + 2i`、容量2)。1本のドングルを使うのは隣接2人だけで、各コーダーの要求は常に1件以下なので容量2で足りる。
 - コーダー i(0始まり): `left = i`, `right = (i + 1) % n`。
-- `init_one` はドングル i とコーダー i の4つの同期資源を all-or-nothing で初期化し、`n_mtx_ok` を進める。
+- `initialize_one` はドングル i とコーダー i の4つの同期資源を all-or-nothing で初期化し、`initialized_count` を進める。
 
 ### run
 ```c
-int		sim_run(t_sim *s);      /* 0 = OK, 1 = スレッド生成失敗 */
-void	wait_gate(t_sim *s);
-int		sim_stopped(t_sim *s);
-void	sim_set_stop(t_sim *s);
+int		simulation_run(t_simulation *simulation);      /* 0 = OK, 1 = スレッド生成失敗 */
+void	wait_gate(t_simulation *simulation);
+int		simulation_stopped(t_simulation *simulation);
+void	simulation_set_stop(t_simulation *simulation);
 ```
-- `open_gate`: `start = now_us()`、全員の `last_start = start`(`state_mtx` 下)、n >= 2 なら index 0,2,4,…,1,3,…(1始まりの奇数番号が先、次に番号順)に `coder_enqueue`(この順に到着番号が振られる)、`required == 0` なら `stop = 1`、`started = 1` で `gate` を broadcast。
+- `open_gate`: `start = now_microseconds()`、全員の `last_start = start`(`state_mutex` 下)、n >= 2 なら index 0,2,4,…,1,3,…(1始まりの奇数番号が先、次に番号順)に `coder_enqueue`(この順に到着番号が振られる)、`number_of_compiles_required == 0` なら `stop = 1`、`started = 1` で `gate` を broadcast。
 
 ### time / event
 ```c
-long long	now_us(void);
-void		event_notify(t_event *ev);                 /* flag = 1 + signal */
-void		event_wait(t_event *ev, long long until);  /* flag が立つか until(-1 = 無期限)まで。flag を消費 */
-void		sleep_until(t_coder *c, long long until);  /* 停止で早期に戻る */
-void		wait_stop(t_coder *c);
+long long	now_microseconds(void);
+void		event_notify(t_event *event);                 /* flag = 1 + signal */
+void		event_wait(t_event *event, long long until);  /* flag が立つか until(-1 = 無期限)まで。flag を消費 */
+void		sleep_until(t_coder *coder, long long until);  /* 停止で早期に戻る */
+void		wait_stop(t_coder *coder);
 ```
 - フラグを消費する方式なので、判定から待機までの間に送られた通知は失われない。偽の起床は再判定になるだけ。
 
 ### log
 ```c
-void		log_state(t_coder *c, const char *msg);   /* stop でなければ1行 */
-long long	log_take(t_coder *c);                     /* taken x2 + compiling を1回の write、last_start を記録 */
-int			log_burnout(t_coder *c);                  /* 期限を再確認し、stop = 1 と burned out を同じ臨界区間で */
+void		log_state(t_coder *coder, const char *message);   /* stop でなければ1行 */
+long long	log_take(t_coder *coder);                     /* taken x2 + compiling を1回の write、last_start を記録 */
+int			log_burnout(t_coder *coder);                  /* 期限を再確認し、stop = 1 と burned out を同じ臨界区間で */
 ```
-- すべて `sim_mtx` を持ち、その中で `now_us()` を読み、`stop` を確認してから、`write_lines()`(static)がローカルバッファ(`LOG_LINE_MAX * 3`)に `log_fmt_line()`(`src/util/log_fmt.c`)で行を組み立て、`write(1, ...)` 1回で出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても `sim_mtx` を持つ時間が短く済む。
-- `log_take` は同じ臨界区間で `state_mtx` を取り `last_start = now` を書く。コンパイル開始時刻 = `is compiling` の時刻 = edf の次の期限の基準。
+- すべて `simulation_mutex` を持ち、その中で `now_microseconds()` を読み、`stop` を確認してから、`write_lines()`(static)がローカルバッファ(`LOG_LINE_MAX * 3`)に `log_format_line()`(`src/util/log_format.c`)で行を組み立て、`write(1, ...)` 1回で出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても `simulation_mutex` を持つ時間が短く済む。
+- `log_take` は同じ臨界区間で `state_mutex` を取り `last_start = now` を書く。コンパイル開始時刻 = `is compiling` の時刻 = edf の次の期限の基準。
 
-### heap / heap_ops
+### heap / heap_operations
 ```c
-int		heap_push(t_heap *h, t_req r);    /* 満杯なら 1 */
-void	heap_remove(t_heap *h, int id);   /* 任意位置の要求を削除し、上下に修復 */
-int		heap_top_id(t_heap *h);           /* 空なら -1 */
+int		heap_push(t_heap *heap, t_request request);    /* 満杯なら 1 */
+void	heap_remove(t_heap *heap, int id);   /* 任意位置の要求を削除し、上下に修復 */
+int		heap_top_id(t_heap *heap);           /* 空なら -1 */
 ```
-- 比較 `req_before`: `key` 昇順、同じなら `seq`(到着番号)昇順、それも同じなら `id` 昇順。`seq` は要求ごとに一意なので全順序。
+- 比較 `request_before`: `key` 昇順、同じなら `sequence`(到着番号)昇順、それも同じなら `id` 昇順。`sequence` は要求ごとに一意なので全順序。
 
 ### dongle / request / acquire
 ```c
-void	lock_dongles(t_sim *s, int *ids, int cnt);   /* ids は昇順 */
-void	notify_neighbours(t_coder *c);
-void	coder_enqueue(t_coder *c);   /* queued なら何もしない(初期要求) */
-void	coder_dequeue(t_coder *c);   /* 両ドングルのロック下で呼ぶ */
-int		coder_acquire(t_coder *c);   /* 1 = 2本保持, 0 = 停止 */
-void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両隣に通知 */
+void	lock_dongles(t_simulation *simulation, int *dongle_ids, int count);   /* dongle_ids は昇順 */
+void	notify_neighbours(t_coder *coder);
+void	coder_enqueue(t_coder *coder);   /* queued なら何もしない(初期要求) */
+void	coder_dequeue(t_coder *coder);   /* 両ドングルのロック下で呼ぶ */
+int		coder_acquire(t_coder *coder);   /* 1 = 2本保持, 0 = 停止 */
+void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_cooldown、両隣に通知 */
 ```
-- 到着番号 `next_seq`: 全要求が `seq_mtx` 下で `seq++` を取る(fifo・edf 共通)。両ドングルのロック下で取るので、番号の順 = 要求がドングルに届いた順。\n- 優先度(`coder_enqueue`): edf は `last_start + time_to_burnout * 1000`(µs)、fifo は到着番号そのもの。
-- `check_take`(両ドングルのロック下): どちらか `held` → -1、どちらかで先頭でない → -1、両方の `avail_at` の遅い方が未来 → その時刻、それ以外 → 0(取得)。
+- 到着番号 `next_sequence`: 全要求が `sequence_mutex` 下で `sequence++` を取る(fifo・edf 共通)。両ドングルのロック下で取るので、番号の順 = 要求がドングルに届いた順。\n- 優先度(`coder_enqueue`): edf は `last_start + time_to_burnout * 1000`(µs)、fifo は到着番号そのもの。
+- `check_take`(両ドングルのロック下): どちらか `held` → -1、どちらかで先頭でない → -1、両方の `available_at` の遅い方が未来 → その時刻、それ以外 → 0(取得)。
 - 取得・解放のあと、ドングルのロックの外で両隣に通知する。あるコーダーの判定を変えうるのは自分の2本の状態と行列の先頭だけで、それを変えるのは両隣の取得・解放だけ。
 
 ### coder
-- `coder_routine`: `wait_gate` → n == 1 なら `lone_coder` → それ以外は `while (coder_acquire(c)) compile_debug_refactor(c);`。
-- `compile_debug_refactor`: `log_take` → `sleep_until(start + t_comp)` → `log_state("is debugging")` → `coder_release` → `compiles++`(`state_mtx`)→ `sleep_until(+t_debug)` → `log_state("is refactoring")` → `sleep_until(+t_refac)`。
+- `coder_routine`: `wait_gate` → n == 1 なら `lone_coder` → それ以外は `while (coder_acquire(coder)) compile_debug_refactor(coder);`。
+- `compile_debug_refactor`: `log_take` → `sleep_until(start + time_to_compile)` → `log_state("is debugging")` → `coder_release` → `compiles++`(`state_mutex`)→ `sleep_until(+time_to_debug)` → `log_state("is refactoring")` → `sleep_until(+time_to_refactor)`。
 - `lone_coder`: ドングル0を `held = 1` にして `has taken a dongle` を出し、`wait_stop` で停止まで待ち、`held = 0` に戻す。
 
 ### monitor
@@ -339,22 +339,22 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 
 | 型 | フィールド | 保護 |
 |----|-----------|------|
-| `t_req` | `key`(期限 µs または到着番号)、`seq`(到着番号。同点の決め手)、`id`(コーダー index) | 所属ヒープのドングル mtx |
-| `t_heap` | `data`, `size`, `cap`(= 2) | 所属ドングルの mtx |
-| `t_dongle` | `mtx`, `held`, `avail_at`(µs)、`queue` | `mtx` |
-| `t_event` | `mtx`, `cond`, `flag` | `mtx` |
-| (定数) | `SCHED_FIFO_MODE`/`SCHED_EDF_MODE`、`MONITOR_PERIOD_US`(500)、`LOG_LINE_MAX`(96、1行のバッファ長) | — |
-| `t_params` | 8引数(`sched` は `SCHED_FIFO_MODE`/`SCHED_EDF_MODE`) | 初期化後は読み取りのみ |
-| `t_coder` | `idx`, `left`, `right` | 初期化後は不変 |
-| | `queued` | 自分の両ドングルの mtx(登録・削除は両方のロック下) |
-| | `last_start` | 書き込みは `sim_mtx` + `state_mtx` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mtx` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
-| | `compiles` | `state_mtx` |
-| | `ev`, `thread`, `sim` | — |
-| `t_sim` | `stop`, `started` | `sim_mtx` |
+| `t_request` | `key`(期限 µs または到着番号)、`sequence`(到着番号。同点の決め手)、`id`(コーダー index) | 所属ヒープのドングル mutex |
+| `t_heap` | `data`, `size`, `capacity`(= 2) | 所属ドングルの mutex |
+| `t_dongle` | `mutex`, `held`, `available_at`(µs)、`queue` | `mutex` |
+| `t_event` | `mutex`, `condition`, `flag` | `mutex` |
+| (定数) | `SCHEDULER_FIFO`/`SCHEDULER_EDF`、`MONITOR_PERIOD_MICROSECONDS`(500)、`LOG_LINE_MAX`(96、1行のバッファ長) | — |
+| `t_params` | 8引数(`scheduler` は `SCHEDULER_FIFO`/`SCHEDULER_EDF`) | 初期化後は読み取りのみ |
+| `t_coder` | `index`, `left`, `right` | 初期化後は不変 |
+| | `queued` | 自分の両ドングルの mutex(登録・削除は両方のロック下) |
+| | `last_start` | 書き込みは `simulation_mutex` + `state_mutex` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mutex` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
+| | `compiles` | `state_mutex` |
+| | `event`, `thread`, `simulation` | — |
+| `t_simulation` | `stop`, `started` | `simulation_mutex` |
 | | `start` | ゲートを開く前に書き、以後は読み取りのみ(ゲートで順序づけ) |
-| | `seq` | `seq_mtx` |
-| | `gate` | `sim_mtx` と組の条件変数 |
-| | `dongles`, `coders`, `req_pool`, `monitor`, `n_mtx_ok` | メインスレッドのみ(生成前・join 後) |
+| | `sequence` | `sequence_mutex` |
+| | `gate` | `simulation_mutex` と組の条件変数 |
+| | `dongles`, `coders`, `request_pool`, `monitor`, `initialized_count` | メインスレッドのみ(生成前・join 後) |
 
 ## Correctness Arguments
 
@@ -371,14 +371,14 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 - これは論証であり形式証明ではない。`test/test_liveness.c` の実現可能ケース(奇数・偶数、休憩 = コンパイル、小さい余裕、クールダウン、200人)の反復で確認する。
 
 ### その他の競合
-- **burnout とコンパイル開始**: `last_start` の更新は `is compiling` を出す `sim_mtx` 区間の中、burnout の再確認と出力も `sim_mtx` 区間の中。どちらかが先に完了し、「コンパイル開始の後に同じ期限で burned out」は出ない(要件 5.6)。
-- **停止後のログ**: すべてのログは `sim_mtx` 下で `stop` を確認する。`burned out` は `stop = 1` と同じ区間で出るので最終行になる(要件 5.5, 6.5)。
-- **解放とクールダウンの観測**: 隣はドングルの状態をそのドングルの mtx 下でしか読まないので、「保持中」か「解放済み + avail_at」のどちらかを完全な形で見る。
+- **burnout とコンパイル開始**: `last_start` の更新は `is compiling` を出す `simulation_mutex` 区間の中、burnout の再確認と出力も `simulation_mutex` 区間の中。どちらかが先に完了し、「コンパイル開始の後に同じ期限で burned out」は出ない(要件 5.6)。
+- **停止後のログ**: すべてのログは `simulation_mutex` 下で `stop` を確認する。`burned out` は `stop = 1` と同じ区間で出るので最終行になる(要件 5.5, 6.5)。
+- **解放とクールダウンの観測**: 隣はドングルの状態をそのドングルの mutex 下でしか読まないので、「保持中」か「解放済み + available_at」のどちらかを完全な形で見る。
 
 ## Error Handling
 - 引数エラー: 標準エラーに1行(個数違いは usage、不正な値は `Error: invalid argument: <値>`)、標準出力なし、終了コード1(要件 1.x)。
-- `malloc`・mutex/cond の初期化失敗: `sim_init` が初期化済みの分だけ破棄・解放し、`main` が `Error: initialisation failed` を出して1。
-- `pthread_create` の失敗: モニターの生成失敗はそのまま1。コーダーの生成失敗は `sim_set_stop` → ゲートを開ける → 生成済みのスレッドを join → `sim_destroy` → `Error: thread creation failed` → 1。
+- `malloc`・mutex/cond の初期化失敗: `simulation_initialize` が初期化済みの分だけ破棄・解放し、`main` が `Error: initialisation failed` を出して1。
+- `pthread_create` の失敗: モニターの生成失敗はそのまま1。コーダーの生成失敗は `simulation_set_stop` → ゲートを開ける → 生成済みのスレッドを join → `simulation_destroy` → `Error: thread creation failed` → 1。
 - 実行中の lock/unlock・`write` の戻り値は扱わない(`write` の失敗は無視する)。
 
 ## Testing Strategy
@@ -394,6 +394,6 @@ void	coder_release(t_coder *c);   /* held = 0, avail_at = now + cooldown、両�
 - ログは `/tmp` などローカルのファイルシステムかパイプに出す(Known Limitations)。
 
 ## Known Limitations
-- **出力先が遅い環境**: ログの `write()` は `sim_mtx` を持ったまま行い、同じ `sim_mtx` を停止確認・ゲート・取得ログ・モニターの burnout 出力が使う。出力先への1回の書き込みが遅いと(WSL2 の `/mnt/c` 上のファイルで1行約 0.43ms、ext4 では約 2µs)、ロック待ちが全スレッドに波及する。`200 800 200 200 200 3 0 edf` をそこに書くと burnout し(提出用ビルドで 6/30)、burnout 表示が締切から 11〜44ms 遅れた例もあった。端末(pty)・パイプ・ext4 のファイル・`/dev/null` では 0/30。表示自体が遅い実端末(VS Code の端末、ssh 越しなど)は未検証(`docs/research/2026-10-21_failure-analysis.md` §3.2)。
+- **出力先が遅い環境**: ログの `write()` は `simulation_mutex` を持ったまま行い、同じ `simulation_mutex` を停止確認・ゲート・取得ログ・モニターの burnout 出力が使う。出力先への1回の書き込みが遅いと(WSL2 の `/mnt/c` 上のファイルで1行約 0.43ms、ext4 では約 2µs)、ロック待ちが全スレッドに波及する。`200 800 200 200 200 3 0 edf` をそこに書くと burnout し(提出用ビルドで 6/30)、burnout 表示が締切から 11〜44ms 遅れた例もあった。端末(pty)・パイプ・ext4 のファイル・`/dev/null` では 0/30。表示自体が遅い実端末(VS Code の端末、ssh 越しなど)は未検証(`docs/research/2026-10-21_failure-analysis.md` §3.2)。
 - **緩和(実装済み)**: 取得2行 + `is compiling` を1回の `write()` にまとめ、コンパイル1回あたりの書き込みを3回から1回に減らした(2026-10-22)。README に出力先の注意を記載した。
 - **未実施の緩和案**: 停止フラグ用の mutex をログ用から分ける、ゲートを別の mutex にする。裁定方式を変える必要はない。

@@ -100,8 +100,8 @@ An independent test suite of C programs lives in `test/` (see
 * **Threads**: one thread per coder, one monitor thread, and the main thread
   which creates them, opens a start gate, joins them and frees everything.
 * **Dongles**: each dongle has a mutex protecting its state: `held`,
-  `avail_at` (release time + cooldown) and a **binary min-heap** of waiting
-  requests (`src/dongle/heap.c`, `src/dongle/heap_ops.c`).
+  `available_at` (release time + cooldown) and a **binary min-heap** of waiting
+  requests (`src/dongle/heap.c`, `src/dongle/heap_operations.c`).
 * **Requests**: a coder that wants to compile posts one request, with one
   priority, into the queues of both of its dongles. The priority is
   * `edf`: the burnout deadline `last_compile_start + time_to_burnout`;
@@ -193,8 +193,8 @@ gives no deadline guarantee: it can burn out where `edf` does not.
 
 ### Dongle cooldown
 
-When a coder releases its dongles, `avail_at` is set to
-`release time + dongle_cooldown`. A dongle whose `avail_at` is in the future
+When a coder releases its dongles, `available_at` is set to
+`release time + dongle_cooldown`. A dongle whose `available_at` is in the future
 cannot be granted; the first coder in its queue does a timed wait until that
 moment and checks again.
 
@@ -226,11 +226,11 @@ line.
 
 | Primitive | Protects / used for |
 | --- | --- |
-| `pthread_mutex_t` per dongle | `held`, `avail_at` and the request heap of that dongle |
-| `pthread_mutex_t` per coder (`state_mtx`) | `last_start` and `compiles`, shared with the monitor |
+| `pthread_mutex_t` per dongle | `held`, `available_at` and the request heap of that dongle |
+| `pthread_mutex_t` per coder (`state_mutex`) | `last_start` and `compiles`, shared with the monitor |
 | custom event per coder (`pthread_mutex_t` + `pthread_cond_t` + flag) | waking a waiting or sleeping coder (neighbour change, cooldown end, stop) |
-| `sim_mtx` + `gate` (`pthread_cond_t`) | `stop` flag, output, start gate (`started`) |
-| `seq_mtx` | the global arrival counter (request arrival numbers) |
+| `simulation_mutex` + `gate` (`pthread_cond_t`) | `stop` flag, output, start gate (`started`) |
+| `sequence_mutex` | the global arrival counter (request arrival numbers) |
 
 * **Coder <-> coder (dongles)**: a coder checks and takes its dongles only
   while holding both dongle mutexes, so two neighbours can never both see
@@ -243,11 +243,11 @@ line.
   not lost (the flag stays set), and spurious wake-ups only cause another
   check.
 * **Coder <-> monitor**: the coder writes `last_start` and `compiles` under
-  its `state_mtx`; the monitor reads both under the same mutex, so it never
+  its `state_mutex`; the monitor reads both under the same mutex, so it never
   sees a half-updated value. The monitor stops the simulation by setting
-  `stop` under `sim_mtx` (in the critical section that prints
+  `stop` under `simulation_mutex` (in the critical section that prints
   `burned out`), then notifies every coder's event. Coders check `stop`
-  under `sim_mtx` before every log line and in every wait loop, withdraw
+  under `simulation_mutex` before every log line and in every wait loop, withdraw
   their request and return; the main thread joins all threads before
   destroying the mutexes and freeing memory.
 * **Start gate**: threads wait on `gate` until the main thread has created
@@ -260,9 +260,9 @@ Examples of races this prevents:
   "held" (and is woken by the notification that follows the release) or the
   complete released state with its cooldown, never a half-written one.
 * Coder 3 starts compiling right at its deadline while the monitor checks
-  it. The new `last_start` is written inside the `sim_mtx` section that
+  it. The new `last_start` is written inside the `simulation_mutex` section that
   prints `is compiling`; the monitor re-checks the deadline and prints
-  `burned out` in a `sim_mtx` section too. Either the monitor sees the new
+  `burned out` in a `simulation_mutex` section too. Either the monitor sees the new
   compile start, or it prints `burned out` first and `is compiling` is never
   printed. The log never shows a coder compiling and then reported as burned
   out for that same deadline.
