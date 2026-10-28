@@ -2,36 +2,36 @@
 
 /*
 ** Strict total order: smaller key first, then earlier arrival (smaller
-** seq), then smaller coder index.
+** sequence), then smaller coder index.
 */
-static int	req_before(t_req a, t_req b)
+static int	request_before(t_request a, t_request b)
 {
 	if (a.key != b.key)
 		return (a.key < b.key);
-	if (a.seq != b.seq)
-		return (a.seq < b.seq);
+	if (a.sequence != b.sequence)
+		return (a.sequence < b.sequence);
 	return (a.id < b.id);
 }
 
-static void	heap_swap(t_heap *h, int i, int j)
+static void	heap_swap(t_heap *heap, int i, int j)
 {
-	t_req	tmp;
+	t_request	saved;
 
-	tmp = h->data[i];
-	h->data[i] = h->data[j];
-	h->data[j] = tmp;
+	saved = heap->data[i];
+	heap->data[i] = heap->data[j];
+	heap->data[j] = saved;
 }
 
-void	heap_sift_up(t_heap *h, int i)
+void	heap_sift_up(t_heap *heap, int i)
 {
-	while (i > 0 && req_before(h->data[i], h->data[(i - 1) / 2]))
+	while (i > 0 && request_before(heap->data[i], heap->data[(i - 1) / 2]))
 	{
-		heap_swap(h, i, (i - 1) / 2);
+		heap_swap(heap, i, (i - 1) / 2);
 		i = (i - 1) / 2;
 	}
 }
 
-void	heap_sift_down(t_heap *h, int i)
+void	heap_sift_down(t_heap *heap, int i)
 {
 	int	best;
 	int	child;
@@ -40,21 +40,23 @@ void	heap_sift_down(t_heap *h, int i)
 	{
 		best = i;
 		child = 2 * i + 1;
-		if (child < h->size && req_before(h->data[child], h->data[best]))
+		if (child < heap->size
+			&& request_before(heap->data[child], heap->data[best]))
 			best = child;
 		child++;
-		if (child < h->size && req_before(h->data[child], h->data[best]))
+		if (child < heap->size
+			&& request_before(heap->data[child], heap->data[best]))
 			best = child;
 		if (best == i)
 			return ;
-		heap_swap(h, i, best);
+		heap_swap(heap, i, best);
 		i = best;
 	}
 }
 
-int	heap_top_id(t_heap *h)
+int	heap_top_id(t_heap *heap)
 {
-	if (h->size == 0)
+	if (heap->size == 0)
 		return (-1);
-	return (h->data[0].id);
+	return (heap->data[0].id);
 }

@@ -5,34 +5,34 @@
 ** digits whose value fits in an int. '-', spaces, decimal points, a second
 ** sign and any other character are rejected.
 */
-static int	parse_uint(const char *s, int *out)
+static int	parse_unsigned_int(const char *text, int *out)
 {
-	long long	val;
+	long long	value;
 	int			i;
 
-	i = (s[0] == '+');
-	if (!s[i])
+	i = (text[0] == '+');
+	if (!text[i])
 		return (1);
-	val = 0;
-	while (s[i])
+	value = 0;
+	while (text[i])
 	{
-		if (s[i] < '0' || s[i] > '9')
+		if (text[i] < '0' || text[i] > '9')
 			return (1);
-		val = val * 10 + (s[i] - '0');
-		if (val > INT_MAX)
+		value = value * 10 + (text[i] - '0');
+		if (value > INT_MAX)
 			return (1);
 		i++;
 	}
-	*out = (int)val;
+	*out = (int)value;
 	return (0);
 }
 
-static int	parse_sched(const char *s, int *out)
+static int	parse_scheduler(const char *text, int *out)
 {
-	if (strcmp(s, "fifo") == 0)
-		*out = SCHED_FIFO_MODE;
-	else if (strcmp(s, "edf") == 0)
-		*out = SCHED_EDF_MODE;
+	if (strcmp(text, "fifo") == 0)
+		*out = SCHEDULER_FIFO;
+	else if (strcmp(text, "edf") == 0)
+		*out = SCHEDULER_EDF;
 	else
 		return (1);
 	return (0);
@@ -43,28 +43,29 @@ static int	parse_sched(const char *s, int *out)
 ** the index in argv of the first invalid value (number_of_coders must be
 ** at least 1, the other numbers at least 0, the scheduler fifo or edf).
 */
-int	parse_args(int argc, char **argv, t_params *p)
+int	parse_arguments(int argc, char **argv, t_params *params)
 {
 	int	*fields[7];
 	int	i;
 
 	if (argc != 9)
 		return (-1);
-	fields[0] = &p->n;
-	fields[1] = &p->t_burn;
-	fields[2] = &p->t_comp;
-	fields[3] = &p->t_debug;
-	fields[4] = &p->t_refac;
-	fields[5] = &p->required;
-	fields[6] = &p->cooldown;
+	fields[0] = &params->number_of_coders;
+	fields[1] = &params->time_to_burnout;
+	fields[2] = &params->time_to_compile;
+	fields[3] = &params->time_to_debug;
+	fields[4] = &params->time_to_refactor;
+	fields[5] = &params->number_of_compiles_required;
+	fields[6] = &params->dongle_cooldown;
 	i = 0;
 	while (i < 7)
 	{
-		if (parse_uint(argv[i + 1], fields[i]) || p->n < 1)
+		if (parse_unsigned_int(argv[i + 1], fields[i])
+			|| params->number_of_coders < 1)
 			return (i + 1);
 		i++;
 	}
-	if (parse_sched(argv[8], &p->sched))
+	if (parse_scheduler(argv[8], &params->scheduler))
 		return (8);
 	return (0);
 }

@@ -1,15 +1,16 @@
 #include "codexion.h"
 
-long long	now_us(void)
+long long	now_microseconds(void)
 {
-	struct timeval	tv;
+	struct timeval	now;
 
-	gettimeofday(&tv, NULL);
-	return ((long long)tv.tv_sec * 1000000LL + tv.tv_usec);
+	gettimeofday(&now, NULL);
+	return ((long long)now.tv_sec * 1000000LL + now.tv_usec);
 }
 
-void	us_to_ts(long long us, struct timespec *ts)
+void	microseconds_to_timespec(long long microseconds,
+	struct timespec *result)
 {
-	ts->tv_sec = us / 1000000LL;
-	ts->tv_nsec = (us % 1000000LL) * 1000L;
+	result->tv_sec = microseconds / 1000000LL;
+	result->tv_nsec = (microseconds % 1000000LL) * 1000L;
 }

@@ -1,14 +1,14 @@
 #include "codexion.h"
 
 /* The coder's own two dongles, in ascending (= locking) order. */
-void	pair_ids(t_coder *c, int *ids)
+void	pair_dongle_ids(t_coder *coder, int *dongle_ids)
 {
-	ids[0] = c->left;
-	ids[1] = c->right;
-	if (c->right < c->left)
+	dongle_ids[0] = coder->left;
+	dongle_ids[1] = coder->right;
+	if (coder->right < coder->left)
 	{
-		ids[0] = c->right;
-		ids[1] = c->left;
+		dongle_ids[0] = coder->right;
+		dongle_ids[1] = coder->left;
 	}
 }
 
@@ -17,15 +17,15 @@ void	pair_ids(t_coder *c, int *ids)
 ** both dongles of the coder are locked, so that its order is the order in
 ** which requests reach the dongles.
 */
-static long long	next_seq(t_sim *s)
+static long long	next_sequence(t_simulation *simulation)
 {
-	long long	seq;
+	long long	sequence;
 
-	pthread_mutex_lock(&s->seq_mtx);
-	seq = s->seq;
-	s->seq++;
-	pthread_mutex_unlock(&s->seq_mtx);
-	return (seq);
+	pthread_mutex_lock(&simulation->sequence_mutex);
+	sequence = simulation->sequence;
+	simulation->sequence++;
+	pthread_mutex_unlock(&simulation->sequence_mutex);
+	return (sequence);
 }
 
 /*
@@ -35,53 +35,62 @@ static long long	next_seq(t_sim *s)
 ** Priority: edf: the burnout deadline last_compile_start + time_to_burnout;
 ** fifo: the arrival number. Equal keys go by arrival (see heap.c).
 */
-void	coder_enqueue(t_coder *c)
+void	coder_enqueue(t_coder *coder)
 {
-	int		ids[2];
-	t_req	r;
+	t_simulation	*simulation;
+	int				dongle_ids[2];
+	t_request		request;
 
-	if (c->queued)
+	if (coder->queued)
 		return ;
-	pair_ids(c, ids);
-	lock_dongles(c->sim, ids, 2);
-	c->queued = 1;
-	r.seq = next_seq(c->sim);
-	r.key = r.seq;
-	if (c->sim->p.sched == SCHED_EDF_MODE)
-		r.key = c->last_start + (long long)c->sim->p.t_burn * 1000LL;
-	r.id = c->idx;
-	heap_push(&c->sim->dongles[c->left].queue, r);
-	heap_push(&c->sim->dongles[c->right].queue, r);
-	unlock_dongles(c->sim, ids, 2);
+	simulation = coder->simulation;
+	pair_dongle_ids(coder, dongle_ids);
+	lock_dongles(simulation, dongle_ids, 2);
+	coder->queued = 1;
+	request.sequence = next_sequence(simulation);
+	request.key = request.sequence;
+	if (simulation->params.scheduler == SCHEDULER_EDF)
+		request.key = coder->last_start
+			+ (long long)simulation->params.time_to_burnout * 1000LL;
+	request.id = coder->index;
+	heap_push(&simulation->dongles[coder->left].queue, request);
+	heap_push(&simulation->dongles[coder->right].queue, request);
+	unlock_dongles(simulation, dongle_ids, 2);
 }
 
 /*
 ** Put both dongles back on the table. They stay unavailable until the
-** cooldown has elapsed (avail_at), then the neighbours are woken up.
+** cooldown has elapsed (available_at), then the neighbours are woken up.
 */
-void	coder_release(t_coder *c)
+void	coder_release(t_coder *coder)
 {
-	int			ids[2];
-	long long	avail;
-	t_dongle	*d;
+	t_simulation	*simulation;
+	int				dongle_ids[2];
+	long long		available;
+	t_dongle		*dongle;
 
-	pair_ids(c, ids);
-	lock_dongles(c->sim, ids, 2);
-	avail = now_us() + (long long)c->sim->p.cooldown * 1000LL;
-	d = &c->sim->dongles[c->left];
-	d->held = 0;
-	d->avail_at = avail;
-	d = &c->sim->dongles[c->right];
-	d->held = 0;
-	d->avail_at = avail;
-	unlock_dongles(c->sim, ids, 2);
-	notify_neighbours(c);
+	simulation = coder->simulation;
+	pair_dongle_ids(coder, dongle_ids);
+	lock_dongles(simulation, dongle_ids, 2);
+	available = now_microseconds()
+		+ (long long)simulation->params.dongle_cooldown * 1000LL;
+	dongle = &simulation->dongles[coder->left];
+	dongle->held = 0;
+	dongle->available_at = available;
+	dongle = &simulation->dongles[coder->right];
+	dongle->held = 0;
+	dongle->available_at = available;
+	unlock_dongles(simulation, dongle_ids, 2);
+	notify_neighbours(coder);
 }
 
 /* Withdraw the pending request (caller holds both dongle mutexes). */
-void	coder_dequeue(t_coder *c)
+void	coder_dequeue(t_coder *coder)
 {
-	c->queued = 0;
-	heap_remove(&c->sim->dongles[c->left].queue, c->idx);
-	heap_remove(&c->sim->dongles[c->right].queue, c->idx);
+	t_simulation	*simulation;
+
+	simulation = coder->simulation;
+	coder->queued = 0;
+	heap_remove(&simulation->dongles[coder->left].queue, coder->index);
+	heap_remove(&simulation->dongles[coder->right].queue, coder->index);
 }

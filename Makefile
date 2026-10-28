@@ -17,9 +17,9 @@ SRCS		= main.c \
 			  thread/monitor.c \
 			  util/time.c \
 			  util/log.c \
-			  util/log_fmt.c \
+			  util/log_format.c \
 			  dongle/heap.c \
-			  dongle/heap_ops.c \
+			  dongle/heap_operations.c \
 			  dongle/dongle.c \
 			  dongle/request.c \
 			  dongle/acquire.c

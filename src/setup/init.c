@@ -1,110 +1,118 @@
 #include "codexion.h"
 
-static void	fill_one(t_sim *s, int i)
+static void	fill_one(t_simulation *simulation, int i)
 {
-	t_dongle	*d;
-	t_coder		*c;
+	t_dongle	*dongle;
+	t_coder		*coder;
 
-	d = &s->dongles[i];
-	c = &s->coders[i];
-	d->held = 0;
-	d->avail_at = 0;
-	d->queue.data = s->req_pool + 2 * (long)i;
-	d->queue.size = 0;
-	d->queue.cap = 2;
-	c->idx = i;
-	c->queued = 0;
-	c->left = i;
-	c->right = (int)(((long)i + 1) % s->p.n);
-	c->last_start = 0;
-	c->compiles = 0;
-	c->ev.flag = 0;
-	c->sim = s;
+	dongle = &simulation->dongles[i];
+	coder = &simulation->coders[i];
+	dongle->held = 0;
+	dongle->available_at = 0;
+	dongle->queue.data = simulation->request_pool + 2 * (long)i;
+	dongle->queue.size = 0;
+	dongle->queue.capacity = 2;
+	coder->index = i;
+	coder->queued = 0;
+	coder->left = i;
+	coder->right = (int)(((long)i + 1)
+			% simulation->params.number_of_coders);
+	coder->last_start = 0;
+	coder->compiles = 0;
+	coder->event.flag = 0;
+	coder->simulation = simulation;
 }
 
 /* Initialise the primitives of dongle i and coder i; all or nothing. */
-static int	init_one(t_sim *s, int i)
+static int	initialize_one(t_simulation *simulation, int i)
 {
-	t_dongle	*d;
-	t_coder		*c;
+	t_dongle	*dongle;
+	t_coder		*coder;
 	int			ok;
 
-	fill_one(s, i);
-	d = &s->dongles[i];
-	c = &s->coders[i];
-	ok = (pthread_mutex_init(&d->mtx, NULL) == 0);
-	ok += (ok == 1 && pthread_mutex_init(&c->state_mtx, NULL) == 0);
-	ok += (ok == 2 && pthread_mutex_init(&c->ev.mtx, NULL) == 0);
-	ok += (ok == 3 && pthread_cond_init(&c->ev.cond, NULL) == 0);
+	fill_one(simulation, i);
+	dongle = &simulation->dongles[i];
+	coder = &simulation->coders[i];
+	ok = (pthread_mutex_init(&dongle->mutex, NULL) == 0);
+	ok += (ok == 1 && pthread_mutex_init(&coder->state_mutex, NULL) == 0);
+	ok += (ok == 2 && pthread_mutex_init(&coder->event.mutex, NULL) == 0);
+	ok += (ok == 3 && pthread_cond_init(&coder->event.condition, NULL) == 0);
 	if (ok == 4)
 		return (0);
 	if (ok > 2)
-		pthread_mutex_destroy(&c->ev.mtx);
+		pthread_mutex_destroy(&coder->event.mutex);
 	if (ok > 1)
-		pthread_mutex_destroy(&c->state_mtx);
+		pthread_mutex_destroy(&coder->state_mutex);
 	if (ok > 0)
-		pthread_mutex_destroy(&d->mtx);
+		pthread_mutex_destroy(&dongle->mutex);
 	return (1);
 }
 
-static int	init_global(t_sim *s)
+static int	initialize_global(t_simulation *simulation)
 {
 	int	ok;
 
-	ok = (pthread_mutex_init(&s->sim_mtx, NULL) == 0);
-	ok += (ok == 1 && pthread_cond_init(&s->gate, NULL) == 0);
-	ok += (ok == 2 && pthread_mutex_init(&s->seq_mtx, NULL) == 0);
+	ok = (pthread_mutex_init(&simulation->simulation_mutex, NULL) == 0);
+	ok += (ok == 1 && pthread_cond_init(&simulation->gate, NULL) == 0);
+	ok += (ok == 2
+			&& pthread_mutex_init(&simulation->sequence_mutex, NULL) == 0);
 	if (ok == 3)
 		return (0);
 	if (ok > 1)
-		pthread_cond_destroy(&s->gate);
+		pthread_cond_destroy(&simulation->gate);
 	if (ok > 0)
-		pthread_mutex_destroy(&s->sim_mtx);
+		pthread_mutex_destroy(&simulation->simulation_mutex);
 	return (1);
 }
 
-void	sim_destroy(t_sim *s)
+void	simulation_destroy(t_simulation *simulation)
 {
-	int	i;
+	t_coder	*coder;
+	int		i;
 
 	i = 0;
-	while (i < s->n_mtx_ok)
+	while (i < simulation->initialized_count)
 	{
-		pthread_mutex_destroy(&s->dongles[i].mtx);
-		pthread_mutex_destroy(&s->coders[i].state_mtx);
-		pthread_mutex_destroy(&s->coders[i].ev.mtx);
-		pthread_cond_destroy(&s->coders[i].ev.cond);
+		coder = &simulation->coders[i];
+		pthread_mutex_destroy(&simulation->dongles[i].mutex);
+		pthread_mutex_destroy(&coder->state_mutex);
+		pthread_mutex_destroy(&coder->event.mutex);
+		pthread_cond_destroy(&coder->event.condition);
 		i++;
 	}
-	pthread_mutex_destroy(&s->sim_mtx);
-	pthread_cond_destroy(&s->gate);
-	pthread_mutex_destroy(&s->seq_mtx);
-	free(s->dongles);
-	free(s->coders);
-	free(s->req_pool);
+	pthread_mutex_destroy(&simulation->simulation_mutex);
+	pthread_cond_destroy(&simulation->gate);
+	pthread_mutex_destroy(&simulation->sequence_mutex);
+	free(simulation->dongles);
+	free(simulation->coders);
+	free(simulation->request_pool);
 }
 
-int	sim_init(t_sim *s)
+int	simulation_initialize(t_simulation *simulation)
 {
-	s->dongles = malloc(sizeof(t_dongle) * (size_t)s->p.n);
-	s->coders = malloc(sizeof(t_coder) * (size_t)s->p.n);
-	s->req_pool = malloc(sizeof(t_req) * 2 * (size_t)s->p.n);
-	if (!s->dongles || !s->coders || !s->req_pool || init_global(s))
+	size_t	count;
+
+	count = (size_t)simulation->params.number_of_coders;
+	simulation->dongles = malloc(sizeof(t_dongle) * count);
+	simulation->coders = malloc(sizeof(t_coder) * count);
+	simulation->request_pool = malloc(sizeof(t_request) * 2 * count);
+	if (!simulation->dongles || !simulation->coders
+		|| !simulation->request_pool || initialize_global(simulation))
 	{
-		free(s->dongles);
-		free(s->coders);
-		free(s->req_pool);
+		free(simulation->dongles);
+		free(simulation->coders);
+		free(simulation->request_pool);
 		return (1);
 	}
-	s->n_mtx_ok = 0;
-	while (s->n_mtx_ok < s->p.n)
+	simulation->initialized_count = 0;
+	while (simulation->initialized_count < (int)count)
 	{
-		if (init_one(s, s->n_mtx_ok))
+		if (initialize_one(simulation, simulation->initialized_count))
 		{
-			sim_destroy(s);
+			simulation_destroy(simulation);
 			return (1);
 		}
-		s->n_mtx_ok++;
+		simulation->initialized_count++;
 	}
 	return (0);
 }

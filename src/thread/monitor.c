@@ -1,55 +1,59 @@
 #include "codexion.h"
 
 /*
-** Returns 1 if coder c burned out (and stops the simulation).
-** Clears *done if c has not compiled enough times yet.
+** Returns 1 if the coder burned out (and stops the simulation).
+** Clears *done if the coder has not compiled enough times yet.
 */
-static int	check_coder(t_sim *s, t_coder *c, int *done)
+static int	check_coder(t_simulation *simulation, t_coder *coder, int *done)
 {
 	long long	last;
 	long long	now;
 	int			count;
 
-	pthread_mutex_lock(&c->state_mtx);
-	last = c->last_start;
-	count = c->compiles;
-	now = now_us();
-	pthread_mutex_unlock(&c->state_mtx);
-	if (now - last > (long long)s->p.t_burn * 1000LL && log_burnout(c))
+	pthread_mutex_lock(&coder->state_mutex);
+	last = coder->last_start;
+	count = coder->compiles;
+	now = now_microseconds();
+	pthread_mutex_unlock(&coder->state_mutex);
+	if (now - last > (long long)simulation->params.time_to_burnout * 1000LL
+		&& log_burnout(coder))
 		return (1);
-	if (count < s->p.required)
+	if (count < simulation->params.number_of_compiles_required)
 		*done = 0;
 	return (0);
 }
 
-static void	notify_all(t_sim *s)
+static void	notify_all(t_simulation *simulation)
 {
 	int	i;
 
 	i = 0;
-	while (i < s->p.n)
-		event_notify(&s->coders[i++].ev);
+	while (i < simulation->params.number_of_coders)
+		event_notify(&simulation->coders[i++].event);
 }
 
-void	*monitor_routine(void *arg)
+void	*monitor_routine(void *argument)
 {
-	t_sim	*s;
-	int		i;
-	int		done;
+	t_simulation	*simulation;
+	int				count;
+	int				i;
+	int				done;
 
-	s = (t_sim *)arg;
-	wait_gate(s);
-	while (!sim_stopped(s))
+	simulation = (t_simulation *)argument;
+	count = simulation->params.number_of_coders;
+	wait_gate(simulation);
+	while (!simulation_stopped(simulation))
 	{
 		done = 1;
 		i = 0;
-		while (i < s->p.n && !check_coder(s, &s->coders[i], &done))
+		while (i < count && !check_coder(simulation, &simulation->coders[i],
+				&done))
 			i++;
-		if (i == s->p.n && done)
-			sim_set_stop(s);
-		else if (i == s->p.n)
-			usleep(MONITOR_PERIOD_US);
+		if (i == count && done)
+			simulation_set_stop(simulation);
+		else if (i == count)
+			usleep(MONITOR_PERIOD_MICROSECONDS);
 	}
-	notify_all(s);
+	notify_all(simulation);
 	return (NULL);
 }

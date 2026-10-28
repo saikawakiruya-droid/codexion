@@ -1,11 +1,11 @@
 #include "codexion.h"
 
-void	event_notify(t_event *ev)
+void	event_notify(t_event *event)
 {
-	pthread_mutex_lock(&ev->mtx);
-	ev->flag = 1;
-	pthread_cond_signal(&ev->cond);
-	pthread_mutex_unlock(&ev->mtx);
+	pthread_mutex_lock(&event->mutex);
+	event->flag = 1;
+	pthread_cond_signal(&event->condition);
+	pthread_mutex_unlock(&event->mutex);
 }
 
 /*
@@ -14,37 +14,39 @@ void	event_notify(t_event *ev)
 ** The flag is consumed, so a notification sent before the wait started is
 ** never lost.
 */
-void	event_wait(t_event *ev, long long until)
+void	event_wait(t_event *event, long long until)
 {
-	struct timespec	ts;
-	int				ret;
+	struct timespec	deadline;
+	int				result;
 
-	pthread_mutex_lock(&ev->mtx);
+	pthread_mutex_lock(&event->mutex);
 	if (until >= 0)
-		us_to_ts(until, &ts);
-	ret = 0;
-	while (!ev->flag && ret != ETIMEDOUT)
+		microseconds_to_timespec(until, &deadline);
+	result = 0;
+	while (!event->flag && result != ETIMEDOUT)
 	{
 		if (until < 0)
-			ret = pthread_cond_wait(&ev->cond, &ev->mtx);
-		else if (now_us() >= until)
-			ret = ETIMEDOUT;
+			result = pthread_cond_wait(&event->condition, &event->mutex);
+		else if (now_microseconds() >= until)
+			result = ETIMEDOUT;
 		else
-			ret = pthread_cond_timedwait(&ev->cond, &ev->mtx, &ts);
+			result = pthread_cond_timedwait(&event->condition,
+					&event->mutex, &deadline);
 	}
-	ev->flag = 0;
-	pthread_mutex_unlock(&ev->mtx);
+	event->flag = 0;
+	pthread_mutex_unlock(&event->mutex);
 }
 
 /* Interruptible sleep: returns early when the simulation stops. */
-void	sleep_until(t_coder *c, long long until)
+void	sleep_until(t_coder *coder, long long until)
 {
-	while (!sim_stopped(c->sim) && now_us() < until)
-		event_wait(&c->ev, until);
+	while (!simulation_stopped(coder->simulation)
+		&& now_microseconds() < until)
+		event_wait(&coder->event, until);
 }
 
-void	wait_stop(t_coder *c)
+void	wait_stop(t_coder *coder)
 {
-	while (!sim_stopped(c->sim))
-		event_wait(&c->ev, -1);
+	while (!simulation_stopped(coder->simulation))
+		event_wait(&coder->event, -1);
 }

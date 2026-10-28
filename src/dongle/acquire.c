@@ -9,21 +9,22 @@
 ** for a notification, or the absolute time at which to look again (end of
 ** a dongle cooldown).
 */
-static long long	check_take(t_coder *c, long long now)
+static long long	check_take(t_coder *coder, long long now)
 {
-	t_dongle	*l;
-	t_dongle	*r;
+	t_dongle	*left;
+	t_dongle	*right;
 	long long	ready;
 
-	l = &c->sim->dongles[c->left];
-	r = &c->sim->dongles[c->right];
-	if (l->held || r->held)
+	left = &coder->simulation->dongles[coder->left];
+	right = &coder->simulation->dongles[coder->right];
+	if (left->held || right->held)
 		return (-1);
-	if (heap_top_id(&l->queue) != c->idx || heap_top_id(&r->queue) != c->idx)
+	if (heap_top_id(&left->queue) != coder->index
+		|| heap_top_id(&right->queue) != coder->index)
 		return (-1);
-	ready = l->avail_at;
-	if (r->avail_at > ready)
-		ready = r->avail_at;
+	ready = left->available_at;
+	if (right->available_at > ready)
+		ready = right->available_at;
 	if (ready > now)
 		return (ready);
 	return (0);
@@ -34,11 +35,11 @@ static long long	check_take(t_coder *c, long long now)
 ** from both queues. The compile start is recorded by log_take(), when
 ** "is compiling" is printed.
 */
-static void	take_dongles(t_coder *c)
+static void	take_dongles(t_coder *coder)
 {
-	coder_dequeue(c);
-	c->sim->dongles[c->left].held = 1;
-	c->sim->dongles[c->right].held = 1;
+	coder_dequeue(coder);
+	coder->simulation->dongles[coder->left].held = 1;
+	coder->simulation->dongles[coder->right].held = 1;
 }
 
 /*
@@ -47,29 +48,29 @@ static void	take_dongles(t_coder *c)
 ** request is withdrawn), 2 if the coder must wait; *wake then tells until
 ** when (-1: until notified).
 */
-static int	attempt(t_coder *c, int *ids, long long *wake)
+static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 {
-	int	res;
+	int	result;
 
-	lock_dongles(c->sim, ids, 2);
+	lock_dongles(coder->simulation, dongle_ids, 2);
 	*wake = -1;
-	res = 2;
-	if (sim_stopped(c->sim))
+	result = 2;
+	if (simulation_stopped(coder->simulation))
 	{
-		coder_dequeue(c);
-		res = 0;
+		coder_dequeue(coder);
+		result = 0;
 	}
 	else
 	{
-		*wake = check_take(c, now_us());
+		*wake = check_take(coder, now_microseconds());
 		if (*wake == 0)
 		{
-			take_dongles(c);
-			res = 1;
+			take_dongles(coder);
+			result = 1;
 		}
 	}
-	unlock_dongles(c->sim, ids, 2);
-	return (res);
+	unlock_dongles(coder->simulation, dongle_ids, 2);
+	return (result);
 }
 
 /*
@@ -78,21 +79,21 @@ static int	attempt(t_coder *c, int *ids, long long *wake)
 ** simulation stopped. Taking dongles changes the top of the neighbours'
 ** queues, so the neighbours are notified.
 */
-int	coder_acquire(t_coder *c)
+int	coder_acquire(t_coder *coder)
 {
-	int			ids[2];
-	int			res;
+	int			dongle_ids[2];
+	int			result;
 	long long	wake;
 
-	pair_ids(c, ids);
-	coder_enqueue(c);
-	res = attempt(c, ids, &wake);
-	while (res == 2)
+	pair_dongle_ids(coder, dongle_ids);
+	coder_enqueue(coder);
+	result = attempt(coder, dongle_ids, &wake);
+	while (result == 2)
 	{
-		event_wait(&c->ev, wake);
-		res = attempt(c, ids, &wake);
+		event_wait(&coder->event, wake);
+		result = attempt(coder, dongle_ids, &wake);
 	}
-	if (res == 1)
-		notify_neighbours(c);
-	return (res);
+	if (result == 1)
+		notify_neighbours(coder);
+	return (result);
 }
