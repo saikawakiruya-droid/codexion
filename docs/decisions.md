@@ -428,3 +428,13 @@ T03/T04着手時に、上記「要検討」の3項目について最終決定し
 **理由**: 読みやすさ。名前から役割が分かるようにする。
 **検討した代替案**: 型・メンバー・関数名だけ直してローカル変数は残す / `t_params` のメンバーだけ引数名に合わせる。
 **確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test`(args・behaviour・liveness)と `make -C test sanitize` がすべて合格。
+
+## 2026-10-29: 構造体の定義を include/structs.h に分ける
+
+**決定**(ユーザー指示): 構造体の typedef(`t_request`、`t_heap`、`t_dongle`、`t_event`、`t_params`、`t_coder`、`t_simulation`)を
+`include/structs.h` に移す。`include/codexion.h` には標準ヘッダー・定数マクロ・関数プロトタイプを残し、`structs.h` を読み込む。
+各 .c は今までどおり `#include "codexion.h"` だけ(2026-10-22 の「ヘッダー集約」は維持)。`structs.h` は単体でも読み込めるよう `<pthread.h>` だけ自分で読み込む。
+Makefile の `HEADER` に `structs.h` を追加(テストの Makefile は `include/*.h` を見るので変更不要)。
+
+**理由**: 型の定義とプロトタイプを分けて読みやすくする。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test` と `make -C test sanitize` がすべて合格。

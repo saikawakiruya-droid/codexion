@@ -6,7 +6,7 @@ INCLUDES	= -Iinclude
 
 SRC_DIR		= src
 OBJ_DIR		= obj
-HEADER		= include/codexion.h
+HEADER		= include/codexion.h include/structs.h
 
 SRCS		= main.c \
 			  setup/parse.c \

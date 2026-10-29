@@ -91,7 +91,8 @@ event mutex は末端(保持中に他のロックを取らない)
 ### Directory Structure
 ```
 include/
-└── codexion.h          # 全型・定数・プロトタイプ(唯一のヘッダ。標準ヘッダの読み込みもここに集約)
+├── codexion.h          # 定数・プロトタイプ(.c が読み込む唯一のヘッダ。標準ヘッダの読み込みと structs.h の読み込みもここに集約)
+└── structs.h           # 構造体の定義(t_request, t_heap, t_dongle, t_event, t_params, t_coder, t_simulation)
 src/
 ├── main.c              # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
 ├── setup/
@@ -335,7 +336,7 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 
 ## Data Models
 
-### Types (`include/codexion.h`)
+### Types (`include/structs.h`)
 
 | 型 | フィールド | 保護 |
 |----|-----------|------|

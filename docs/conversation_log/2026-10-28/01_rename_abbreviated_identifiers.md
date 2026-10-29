@@ -27,3 +27,9 @@
 - `include/codexion.h`、`src/**/*.c`(`src/dongle/heap_operations.c`、`src/util/log_format.c` に改名)、`Makefile`
 - `README.md`、`README.ja.md`、`.kiro/specs/codexion/{design,requirements,research,tasks}.md`、`docs/implementation_plan.md`
 - `docs/decisions.md`、本ファイル
+
+## 構造体の定義ファイルを分ける(2026-10-29)
+- 依頼: 「構造体の定義ファイルは分けてください」
+- `include/structs.h` を新規作成し、構造体の typedef をすべて移動。`codexion.h` は標準ヘッダー・定数・プロトタイプと `#include "structs.h"`。
+- Makefile の `HEADER` に追加。`.kiro/specs/codexion/design.md` のディレクトリ構成と Types の見出しを更新。決定は `docs/decisions.md` 2026-10-29。
+- 確認: ビルド・norminette(ヘッダー以外 0)・全テスト合格。
