@@ -1,6 +1,6 @@
 #include "internal.h"
 
-/* The coder's own two dongles, in ascending (= locking) order. */
+/* コーダー自身の2本のドングル。昇順(= ロックする順)に並べる。 */
 void	pair_dongle_ids(t_coder *coder, int *dongle_ids)
 {
 	dongle_ids[0] = coder->left;
@@ -13,9 +13,8 @@ void	pair_dongle_ids(t_coder *coder, int *dongle_ids)
 }
 
 /*
-** Arrival number of a new request: a global sequence number, taken while
-** both dongles of the coder are locked, so that its order is the order in
-** which requests reach the dongles.
+** 新しい要求の到着番号: 全体の通し番号。コーダーの両ドングルを
+** ロックした状態で取るので、番号の順が要求がドングルに届いた順になる。
 */
 static long long	next_sequence(t_simulation *simulation)
 {
@@ -29,11 +28,11 @@ static long long	next_sequence(t_simulation *simulation)
 }
 
 /*
-** Put one request for this coder in the queue of each of its dongles
-** (no-op if its request is already queued, e.g. the initial request that
-** is posted for every coder before the simulation starts).
-** The priority comes from the scheduler's function (see priority.c).
-** Equal keys go by arrival (see heap.c).
+** このコーダーの要求を1つ、両方のドングルの行列に入れる
+** (すでに行列にあれば何もしない。例: シミュレーション開始前に
+** 全員ぶん入れる開始時の要求)。
+** 優先度はスケジューラの関数で決める(priority.c を参照)。
+** key が同じなら到着順(heap.c を参照)。
 */
 void	coder_enqueue(t_coder *coder)
 {
@@ -56,8 +55,8 @@ void	coder_enqueue(t_coder *coder)
 }
 
 /*
-** Put both dongles back on the table. They stay unavailable until the
-** cooldown has elapsed (available_at), then the neighbours are woken up.
+** 2本を机に戻す。クールダウンが明けるまで(available_at)は使えない。
+** そのあと両隣を起こす。
 */
 void	coder_release(t_coder *coder)
 {
@@ -81,7 +80,7 @@ void	coder_release(t_coder *coder)
 	notify_neighbours(coder);
 }
 
-/* Withdraw the pending request (caller holds both dongle mutexes). */
+/* 待っている要求を取り下げる(呼び出し側が両ドングルの mutex を持つ)。 */
 void	coder_dequeue(t_coder *coder)
 {
 	t_simulation	*simulation;

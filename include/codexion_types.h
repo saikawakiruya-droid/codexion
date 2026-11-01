@@ -3,7 +3,7 @@
 
 # include <pthread.h>
 
-/* The scheduler argument; also the index into the priority functions. */
+/* スケジューラの引数。優先度関数の表の添字にもなる。 */
 typedef enum e_scheduler
 {
 	SCHEDULER_FIFO,
@@ -12,10 +12,10 @@ typedef enum e_scheduler
 }	t_scheduler;
 
 /*
-** A request waiting in a dongle queue. Lower (key, sequence, id) = served
-** first. key: deadline (edf) or arrival number (fifo); sequence: arrival
-** number, a global sequence number taken when the request is posted
-** (unique), so equal keys are served in arrival order; id: coder index.
+** ドングルの行列で待つ要求。(key, sequence, id) が小さいほど先に処理する。
+** key: 期限(edf)または到着番号(fifo)。
+** sequence: 到着番号。要求を出したときに取る全体の通し番号で一意なので、
+** key が同じなら到着順になる。id: コーダーの番号。
 */
 typedef struct s_request
 {
@@ -24,7 +24,7 @@ typedef struct s_request
 	int			id;
 }	t_request;
 
-/* Binary min-heap of requests (hand-written priority queue). */
+/* 要求の二分ヒープ(最小が先頭。自作の優先度付きキュー)。 */
 typedef struct s_heap
 {
 	t_request	*data;
@@ -40,7 +40,7 @@ typedef struct s_dongle
 	t_heap			queue;
 }	t_dongle;
 
-/* A one-shot "event": a flag protected by a mutex, plus a condvar. */
+/* 1回きりの「イベント」: mutex で守るフラグと条件変数の組。 */
 typedef struct s_event
 {
 	pthread_mutex_t	mutex;
@@ -64,8 +64,8 @@ struct				s_simulation;
 struct				s_coder;
 
 /*
-** Priority of a new request of the coder (smaller = served first); sequence
-** is the arrival number of the request. One function per scheduler.
+** コーダーの新しい要求の優先度(小さいほど先)。sequence は
+** その要求の到着番号。スケジューラごとに1つの関数がある。
 */
 typedef long long	(*t_priority_function)(struct s_coder *, long long);
 

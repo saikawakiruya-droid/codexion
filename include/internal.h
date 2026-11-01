@@ -12,10 +12,10 @@
 
 # include "codexion.h"
 
-/* Polling period of the monitor thread (microseconds). */
+/* モニタースレッドの見回り間隔(マイクロ秒)。 */
 # define MONITOR_PERIOD_MICROSECONDS 500
 
-/* Size of the buffer for one log line, newline included (log_format.c). */
+/* ログ1行ぶんのバッファの大きさ(改行を含む。log_format.c)。 */
 # define LOG_LINE_MAX 96
 
 /* thread/run.c */

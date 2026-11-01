@@ -7,8 +7,8 @@
 # include "codexion_types.h"
 
 /*
-** The entry points called by main.c. Everything else is internal to src/
-** and declared in internal.h.
+** main.c が呼ぶ入口の関数。それ以外は src/ の内部用で、
+** internal.h で宣言する。
 */
 
 /* setup/parse.c */

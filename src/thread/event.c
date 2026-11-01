@@ -9,10 +9,9 @@ void	event_notify(t_event *event)
 }
 
 /*
-** Block until the event is notified or the absolute time `until`
-** (microseconds, gettimeofday clock) is reached. until < 0 means no limit.
-** The flag is consumed, so a notification sent before the wait started is
-** never lost.
+** イベントが通知されるか、絶対時刻 `until`(マイクロ秒、gettimeofday の時計)
+** になるまで待つ。until < 0 は無期限。
+** フラグを消費する方式なので、待ち始める前に送られた通知も失われない。
 */
 void	event_wait(t_event *event, long long until)
 {
@@ -37,7 +36,7 @@ void	event_wait(t_event *event, long long until)
 	pthread_mutex_unlock(&event->mutex);
 }
 
-/* Interruptible sleep: returns early when the simulation stops. */
+/* 中断できる sleep: シミュレーションが止まると早めに戻る。 */
 void	sleep_until(t_coder *coder, long long until)
 {
 	while (!simulation_stopped(coder->simulation)

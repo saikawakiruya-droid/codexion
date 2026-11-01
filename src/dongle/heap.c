@@ -1,8 +1,8 @@
 #include "internal.h"
 
 /*
-** Strict total order: smaller key first, then earlier arrival (smaller
-** sequence), then smaller coder index.
+** 厳密な全順序: key が小さい方、次に到着が早い方(sequence が小さい方)、
+** 次にコーダー番号が小さい方が先。
 */
 static int	request_before(t_request a, t_request b)
 {

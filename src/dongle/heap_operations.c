@@ -11,8 +11,8 @@ int	heap_push(t_heap *heap, t_request request)
 }
 
 /*
-** Remove the request of coder `id` wherever it is in the heap: move the
-** last element into its slot and restore the heap property both ways.
+** コーダー `id` の要求を、ヒープのどこにあっても削除する。最後の要素を
+** その位置に移し、上下の両方向にヒープの性質を直す。
 */
 void	heap_remove(t_heap *heap, int id)
 {

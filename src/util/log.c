@@ -1,13 +1,12 @@
 #include "internal.h"
 
 /*
-** Must be called with simulation_mutex held, with timestamp =
-** now_microseconds() read inside the critical section so that printed
-** timestamps never go backwards. Emits `takes` "has taken a dongle" lines
-** followed by message, all for this coder with this timestamp, built in one
-** local buffer and output by a single unbuffered write(): one system call
-** per critical section keeps the time simulation_mutex is held short, even
-** when the output target is slow.
+** simulation_mutex を持った状態で呼ぶ。timestamp = now_microseconds() は
+** 臨界区間の中で読むので、出力する時刻が戻ることはない。
+** "has taken a dongle" を `takes` 行と、そのあとに message を、このコーダー
+** とこの時刻で1つのローカルバッファに組み立て、バッファなしの write() 1回で
+** 出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても
+** simulation_mutex を持つ時間が短く済む。
 */
 static void	write_lines(t_coder *coder, long long timestamp,
 	const char *message, int takes)
@@ -36,13 +35,12 @@ void	log_state(t_coder *coder, const char *message)
 }
 
 /*
-** Called by the monitor when the coder looks overdue. The deadline is
-** checked again inside the simulation_mutex section, because the coder may
-** have printed "is compiling" (and saved its new compile start, see
-** log_take) in the meantime. If it is still overdue, the simulation is
-** stopped and the burnout printed atomically: since every other log line
-** checks `stop` under the same mutex, this is guaranteed to be the last
-** line. Returns 1 if the coder burned out.
+** 期限を過ぎていそうなコーダーについてモニターが呼ぶ。期限は
+** simulation_mutex の区間の中でもう一度確かめる。その間にコーダーが
+** "is compiling" を出して新しいコンパイル開始時刻を記録している
+** かもしれないため(log_take を参照)。まだ過ぎていれば、停止と burnout の
+** 出力を不可分に行う。他のログ行はすべて同じ mutex の下で `stop` を
+** 確かめるので、これが必ず最終行になる。burnout したら 1 を返す。
 */
 int	log_burnout(t_coder *coder)
 {
@@ -70,11 +68,10 @@ int	log_burnout(t_coder *coder)
 }
 
 /*
-** The coder holds both dongles: print the two "has taken a dongle" lines
-** and "is compiling" with one timestamp and one write(). That timestamp is
-** also recorded, in the same critical section, as the compile start
-** (last_start, read by the monitor and used for the edf deadline).
-** Returns that timestamp.
+** コーダーが2本を持った: "has taken a dongle" 2行と "is compiling" を、
+** 同じ時刻・1回の write() で出す。その時刻は同じ臨界区間で
+** コンパイル開始時刻(last_start。モニターが読み、edf の期限に使う)
+** としても記録する。その時刻を返す。
 */
 long long	log_take(t_coder *coder)
 {

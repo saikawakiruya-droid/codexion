@@ -1,8 +1,8 @@
 #include "internal.h"
 
 /*
-** With a single coder there is a single dongle on the table: the coder
-** takes it, can never get a second one, and waits until it burns out.
+** コーダーが1人だとドングルも1本しかない。コーダーはそれを取るが、
+** 2本目は決して取れないので、burnout するまで待つ。
 */
 static void	*lone_coder(t_coder *coder)
 {

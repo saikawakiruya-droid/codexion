@@ -1,8 +1,8 @@
 #include "internal.h"
 
 /*
-** Returns 1 if the coder burned out (and stops the simulation).
-** Clears *done if the coder has not compiled enough times yet.
+** コーダーが burnout していれば 1 を返す(シミュレーションも止める)。
+** まだ必要な回数コンパイルしていなければ *done を 0 にする。
 */
 static int	check_coder(t_simulation *simulation, t_coder *coder, int *done)
 {

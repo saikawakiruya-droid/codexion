@@ -1,9 +1,9 @@
 #include "internal.h"
 
 /*
-** Accept an optional leading '+' followed by a non-empty string of decimal
-** digits whose value fits in an int. '-', spaces, decimal points, a second
-** sign and any other character are rejected.
+** 先頭の '+' は省略可。そのあとに空でない10進の数字が続き、値が int に
+** 収まるものだけ受け付ける。'-'、空白、小数点、2つ目の符号、その他の文字は
+** 拒否する。
 */
 static int	parse_unsigned_int(const char *text, int *out)
 {
@@ -27,7 +27,7 @@ static int	parse_unsigned_int(const char *text, int *out)
 	return (0);
 }
 
-/* The scheduler names, indexed by t_scheduler. */
+/* スケジューラの名前。t_scheduler を添字にする。 */
 static int	parse_scheduler(const char *text, t_scheduler *out)
 {
 	const char	*names[SCHEDULER_COUNT];
@@ -49,9 +49,9 @@ static int	parse_scheduler(const char *text, t_scheduler *out)
 }
 
 /*
-** Returns 0 if all arguments are valid, -1 if their number is wrong, or
-** the index in argv of the first invalid value (number_of_coders must be
-** at least 1, the other numbers at least 0, the scheduler fifo or edf).
+** 引数がすべて正しければ 0、個数が違えば -1、それ以外は最初の不正な値の
+** argv での位置を返す(number_of_coders は 1 以上、他の数値は 0 以上、
+** スケジューラは fifo か edf)。
 */
 int	parse_arguments(int argc, char **argv, t_params *params)
 {

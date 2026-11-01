@@ -1,9 +1,9 @@
 #include "internal.h"
 
 /*
-** Dongle mutexes are always locked in ascending dongle index (callers pass
-** sorted ids, see pair_dongle_ids), the single global order that rules out
-** a circular wait between dongle mutexes.
+** ドングルの mutex は必ずドングル番号の昇順でロックする(呼び出し側は
+** 昇順の番号を渡す。pair_dongle_ids を参照)。全体で1つのこの順序により、
+** ドングルの mutex どうしの循環待ちが起きない。
 */
 void	lock_dongles(t_simulation *simulation, int *dongle_ids, int count)
 {
@@ -21,8 +21,8 @@ void	unlock_dongles(t_simulation *simulation, int *dongle_ids, int count)
 }
 
 /*
-** A coder's decision depends only on its own two dongles, which are
-** shared with its left and right neighbours: wake those two.
+** コーダーの判定は自分の2本のドングルだけで決まり、それを共有するのは
+** 左右の隣だけなので、その2人を起こす。
 */
 void	notify_neighbours(t_coder *coder)
 {

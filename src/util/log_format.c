@@ -26,10 +26,10 @@ static int	put_number(char *buffer, long long number)
 }
 
 /*
-** Format one log line "timestamp_in_ms X message\n" for the coder at
-** absolute time timestamp (microseconds) into buffer, which must have room
-** for LOG_LINE_MAX bytes. Nothing is written to the output here. Returns
-** the line length.
+** このコーダーの絶対時刻 timestamp(マイクロ秒)のログ1行
+** "timestamp_in_ms X message
+" を buffer に組み立てる。buffer には
+** LOG_LINE_MAX バイトの余裕が必要。ここでは出力しない。行の長さを返す。
 */
 int	log_format_line(char *buffer, t_coder *coder, long long timestamp,
 	const char *message)

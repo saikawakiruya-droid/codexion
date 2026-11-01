@@ -1,13 +1,12 @@
 #include "internal.h"
 
 /*
-** Arbitration, called with both dongle mutexes of the coder locked.
-** A dongle is granted to the request at the top of its heap, and only
-** when it is on the table and its cooldown has elapsed. A coder takes its
-** two dongles together, so it needs to be first in both queues.
-** Returns 0 if the coder may take both dongles now, -1 if it must wait
-** for a notification, or the absolute time at which to look again (end of
-** a dongle cooldown).
+** 調停。コーダーの両ドングルの mutex を持った状態で呼ぶ。
+** ドングルは、ヒープの先頭の要求に、机の上にあって
+** クールダウンが明けているときだけ渡す。コーダーは2本を同時に取るので、
+** 両方の行列で先頭である必要がある。
+** 今すぐ両方取れるなら 0、通知を待つなら -1、それ以外は
+** もう一度確かめる絶対時刻(ドングルのクールダウンの終わり)を返す。
 */
 static long long	check_take(t_coder *coder, long long now)
 {
@@ -31,9 +30,8 @@ static long long	check_take(t_coder *coder, long long now)
 }
 
 /*
-** Take both dongles at once (no hold-and-wait) and withdraw the request
-** from both queues. The compile start is recorded by log_take(), when
-** "is compiling" is printed.
+** 2本を同時に取り(保持と待機をしない)、両方の行列から要求を取り下げる。
+** コンパイル開始時刻は、"is compiling" を出すときに log_take() が記録する。
 */
 static void	take_dongles(t_coder *coder)
 {
@@ -43,10 +41,10 @@ static void	take_dongles(t_coder *coder)
 }
 
 /*
-** One decision, taken with both dongle mutexes locked.
-** Returns 1 if both dongles were taken, 0 if the simulation stopped (the
-** request is withdrawn), 2 if the coder must wait; *wake then tells until
-** when (-1: until notified).
+** 両ドングルの mutex を持って1回判定する。
+** 2本取れたら 1、シミュレーションが止まったら 0(要求は取り下げる)、
+** 待つ必要があれば 2 を返す。そのとき *wake にいつまで待つかを入れる
+** (-1 は通知が来るまで)。
 */
 static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 {
@@ -74,10 +72,9 @@ static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 }
 
 /*
-** Post a request (unless the initial one is still queued) and wait until
-** the dongles grant it. Returns 1 when both dongles are held, 0 when the
-** simulation stopped. Taking dongles changes the top of the neighbours'
-** queues, so the neighbours are notified.
+** 要求を出し(開始時の要求がまだ行列にあれば出さない)、ドングルが
+** 渡してくれるまで待つ。2本持てたら 1、シミュレーションが止まったら 0 を
+** 返す。取得で両隣の行列の先頭が変わるので、両隣に通知する。
 */
 int	coder_acquire(t_coder *coder)
 {

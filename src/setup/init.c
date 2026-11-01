@@ -23,7 +23,7 @@ static void	fill_one(t_simulation *simulation, int i)
 	coder->simulation = simulation;
 }
 
-/* Initialise the primitives of dongle i and coder i; all or nothing. */
+/* ドングル i とコーダー i の同期資源を初期化する。全部成功か、全部なし。 */
 static int	initialize_one(t_simulation *simulation, int i)
 {
 	t_dongle	*dongle;
@@ -48,7 +48,7 @@ static int	initialize_one(t_simulation *simulation, int i)
 	return (1);
 }
 
-/* The simulation-wide primitives, and the priority function. */
+/* シミュレーション全体の同期資源と、優先度関数を用意する。 */
 static int	initialize_global(t_simulation *simulation)
 {
 	int	ok;
