@@ -26,6 +26,24 @@ void	log_state(t_coder *coder, const char *message)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
+void	log_debugging(t_coder *coder)
+{
+	t_simulation	*simulation;
+
+	simulation = coder->simulation;
+	pthread_mutex_lock(&simulation->simulation_mutex);
+	if (!simulation->stop)
+	{
+		write_lines(coder, now_microseconds(), "is debugging", 0);
+		coder->compiles++;
+		if (coder->compiles == simulation->params.number_of_compiles_required)
+			simulation->finished_count++;
+		if (simulation->finished_count == simulation->params.number_of_coders)
+			simulation->stop = 1;
+	}
+	pthread_mutex_unlock(&simulation->simulation_mutex);
+}
+
 int	log_burnout(t_coder *coder)
 {
 	t_simulation	*simulation;

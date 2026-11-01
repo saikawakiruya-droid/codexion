@@ -55,7 +55,7 @@ graph TB
     C1 -->|log_take, log_state| Log[simulation_mutex<br/>stop, output, gate]
     C1 -->|event_wait| Ev[own event<br/>mutex, condition, flag]
     C1 -->|notify| EvN[neighbour events]
-    Monitor[monitor thread] -->|read under state_mutex| St[coder state<br/>last_start, compiles]
+    Monitor[monitor thread] -->|read under state_mutex| St[coder state<br/>last_start]
     Monitor -->|log_burnout, simulation_set_stop| Log
     Monitor -->|notify_all| Ev
 ```
@@ -103,7 +103,7 @@ src/
 │   ├── run.c           # スレッド生成、開始ゲート、初期要求の投入、join、stop フラグ
 │   ├── event.c         # 独自イベント(notify/wait)、停止で中断する sleep
 │   ├── coder.c         # コーダースレッド本体、1人ケース
-│   └── monitor.c       # モニタースレッド(burnout・全員達成の判定)
+│   └── monitor.c       # モニタースレッド(burnout の判定、停止後に全員を起こす)
 ├── dongle/
 │   ├── heap.c          # 二分ヒープの比較・sift_up/down・先頭
 │   ├── heap_operations.c # push、任意要素の削除
@@ -148,7 +148,7 @@ stateDiagram-v2
     Gate --> Acquire: n >= 2
     Acquire --> Compile: 2本取得 (log_take: taken x2 + compiling)
     Acquire --> [*]: 停止 (要求を取り下げ)
-    Compile --> Debug: time_to_compile 後 is debugging → 2本返却 → compiles++
+    Compile --> Debug: time_to_compile 後 is debugging + compiles++(全員そろえば stop)→ 2本返却
     Debug --> Refactor: time_to_debug 後 is refactoring
     Refactor --> Acquire: time_to_refactor 後 要求登録
     Lone --> [*]: 1本取得 (has taken a dongle) → 停止まで待つ → 返却
@@ -172,8 +172,8 @@ flowchart TD
 
 ### モニター(`monitor_routine`)
 - ゲート通過後、停止するまで 0.5ms(`MONITOR_PERIOD_MICROSECONDS`)ごとに全コーダーを番号順に確認する。
-- 各コーダーの `last_start` と `compiles` を `state_mutex` の下で読み、`now - last_start > time_to_burnout` なら `log_burnout()` を呼ぶ。`log_burnout()` は `simulation_mutex → state_mutex` の下で期限を読み直し、まだ超過していれば `stop = 1` と `burned out` 出力を同じ臨界区間で行う。
-- burnout がなく全員の `compiles >= required` なら `simulation_set_stop()`(メッセージなし)。
+- 各コーダーの `last_start` を `state_mutex` の下で読み、`now - last_start > time_to_burnout` なら `log_burnout()` を呼ぶ。`log_burnout()` は `simulation_mutex → state_mutex` の下で期限を読み直し、まだ超過していれば `stop = 1` と `burned out` 出力を同じ臨界区間で行う。
+- 全員の達成はモニターではなくコーダー自身が判定する(`log_debugging`: `is debugging` の出力と同じ `simulation_mutex` 区間で `compiles++`、ちょうど必要回数に達したら `finished_count++`、全員そろったら `stop = 1`。ドングルを返す前なので、最終行はその `is debugging`)。モニターは stop を見たら全員を起こす。
 - ループを抜けたら全コーダーのイベントに通知する。
 
 ## Requirements Traceability
@@ -226,7 +226,7 @@ flowchart TD
 | 6.5 | 停止後ログなし | log | `stop` 確認 | — |
 | 6.6 | バッファなし出力 | log | `write(2)` | — |
 | 6.7 | 隣の取得は is debugging の後 | coder | ログ → `coder_release` の順 | サイクル |
-| 7.1 | 全員達成で停止 | monitor, coder | `check_coder`, `compiles++` | モニター |
+| 7.1 | 全員達成で停止 | coder, log | `log_debugging`(`finished_count`) | — |
 | 7.2 | required = 0 | run | `open_gate`(開始前に `stop = 1`) | 開始 |
 | 7.3 | 全員に通知して join | monitor, event, run | `notify_all`, `sleep_until`, `pthread_join` | — |
 | 7.4 | 全資源の解放 | init | `simulation_destroy` | — |
@@ -260,7 +260,7 @@ flowchart TD
 | heap / heap_operations | 二分ヒープ | 4.1, 4.6, 4.8 | — |
 | dongle / request / acquire | ロック、登録、裁定、取得、解放 | 3.3〜3.7, 4.1〜4.3, 4.7 | heap, event, log |
 | coder | ライフサイクル、1人ケース | 2.x, 3.8, 6.7 | acquire, log, event |
-| monitor | burnout・全員達成、停止通知 | 5.x, 7.1, 7.3 | log, event |
+| monitor | burnout、停止通知 | 5.x, 7.1, 7.3 | log, event |
 
 ### parse / main
 ```c
@@ -330,7 +330,7 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 
 ### coder
 - `coder_routine`: `wait_gate` → n == 1 なら `lone_coder` → それ以外は `while (coder_acquire(coder)) compile_debug_refactor(coder);`。
-- `compile_debug_refactor`: `log_take` → `sleep_until(start + time_to_compile)` → `log_state("is debugging")` → `coder_release` → `compiles++`(`state_mutex`)→ `sleep_until(+time_to_debug)` → `log_state("is refactoring")` → `sleep_until(+time_to_refactor)`。
+- `compile_debug_refactor`: `log_take` → `sleep_until(start + time_to_compile)` → `log_debugging`(is debugging + 回数、全員そろえば stop)→ `coder_release` → `sleep_until(+time_to_debug)` → `log_state("is refactoring")` → `sleep_until(+time_to_refactor)`。
 - `lone_coder`: ドングル0を `held = 1` にして `has taken a dongle` を出し、`wait_stop` で停止まで待ち、`held = 0` に戻す。
 
 ### monitor
@@ -351,9 +351,9 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 | `t_coder` | `index`, `left`, `right` | 初期化後は不変 |
 | | `queued` | 自分の両ドングルの mutex(登録・削除は両方のロック下) |
 | | `last_start` | 書き込みは `simulation_mutex` + `state_mutex` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mutex` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
-| | `compiles` | `state_mutex` |
+| | `compiles` | `simulation_mutex`(本人の `log_debugging` だけが読み書き) |
 | | `event`, `thread`, `simulation` | — |
-| `t_simulation` | `stop`, `started` | `simulation_mutex` |
+| `t_simulation` | `stop`, `started`, `finished_count` | `simulation_mutex` |
 | | `priority`(t_priority_function) | 初期化時に `priority_function(params.scheduler)` で設定し、以後は読み取りのみ |
 | | `start` | ゲートを開く前に書き、以後は読み取りのみ(ゲートで順序づけ) |
 | | `sequence` | `sequence_mutex` |

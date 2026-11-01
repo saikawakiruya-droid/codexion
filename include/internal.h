@@ -30,6 +30,7 @@ void				sleep_until(t_coder *coder, long long until);
 void				wait_stop(t_coder *coder);
 
 void				log_state(t_coder *coder, const char *message);
+void				log_debugging(t_coder *coder);
 int					log_burnout(t_coder *coder);
 long long			log_take(t_coder *coder);
 int					log_format_line(char *buffer, t_coder *coder,
