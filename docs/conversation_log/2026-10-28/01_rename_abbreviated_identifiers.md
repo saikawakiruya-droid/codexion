@@ -47,3 +47,6 @@
 
 ### 未決事項
 - main に入れるコメントなし版の作り方と、develop / main へのマージ時期(ユーザーの許可待ち)
+- 依頼: fail のメッセージをソース内に書きたくない(enum か define で渡す)→ `codexion.h` の define に。
+  usage は複数の define の連結だと norminette の PREPROC_CONSTANT になったため、依頼(途中で改行して1つにまとめる)どおり
+  行末の `\` で継続した1つの define にした。出力は1行のまま。決定は `docs/decisions.md` 2026-11-01(3件目)。
