@@ -25,3 +25,9 @@
 
 - `capacity` は枠の数(2、固定)、`size` は今入っている数(0〜2、push/remove で増減)と回答
 - `docs/research/2026-11-01_heap.md` に追記
+
+## 追加の質問: `finished_count` とは
+
+- 必要回数(`number_of_compiles_required`)のコンパイルを終えたコーダーの人数。`src/util/log.c` で
+  `compiles` がちょうど必要回数になった瞬間に +1、全員(`number_of_coders`)そろったら `stop = 1`
+- `simulation_mutex` で守る。各コーダーを1回しか数えないよう `==` で判定している、と回答
