@@ -120,9 +120,13 @@ C のテストプログラムによる独立したテストスイートが `test
   フラグも保護)を持ったまま1回の `write(2)` で書く。コーダーがドングルを取った
   ときの `has taken a dongle` 2行と `is compiling` 1行(同じタイムスタンプ)は、
   1つのバッファにまとめて1回の `write(2)` で書く。
-* **監視**: 0.5ms ごとに各コーダーの state mutex の下で直前の compile 開始時刻と
-  compile 回数を読み、`now - last_compile_start > time_to_burnout` なら burnout を
-  報告し、全員が必要回数に達したらシミュレーションを止め、全コーダーを起こす。
+* **監視**: 0.5ms ごとに各コーダーの state mutex の下で直前の compile 開始時刻を
+  読み、`now - last_compile_start > time_to_burnout` なら burnout を報告する。
+  シミュレーションが止まったら(burnout または全員の達成)、全コーダーを起こす。
+* **compile 回数の終わり**: compile を終えたコーダーは、`is debugging` の出力と
+  回数の加算を同じ `simulation_mutex` の区間で行う。その compile で全員が必要回数に
+  そろったら、そのコーダーがドングルを返す前に `stop` を立てる。返したドングルで
+  起こされた隣は `stop` を見て何も出さないので、最終行はその `is debugging` になる。
 
 ## 対処したブロッキングケース(Blocking cases handled)
 
@@ -200,7 +204,7 @@ stdio のバッファリングがないのでパイプ越しでも即座に表�
 | プリミティブ | 保護対象・用途 |
 | --- | --- |
 | ドングルごとの `pthread_mutex_t` | そのドングルの `held`、`available_at`、リクエストヒープ |
-| コーダーごとの `pthread_mutex_t`(`state_mutex`) | 監視と共有する `last_start` と `compiles` |
+| コーダーごとの `pthread_mutex_t`(`state_mutex`) | 監視と共有する `last_start` |
 | コーダーごとの自作イベント(`pthread_mutex_t` + `pthread_cond_t` + フラグ) | 待機中・睡眠中のコーダーを起こす(隣人の変化、クールダウン終了、終了) |
 | `simulation_mutex` + `gate`(`pthread_cond_t`) | `stop` フラグ、出力、開始ゲート(`started`) |
 | `sequence_mutex` | グローバルな到着カウンタ(リクエストの到着番号) |
@@ -212,8 +216,8 @@ stdio のバッファリングがないのでパイプ越しでも即座に表�
   待つ側は `flag == 0` の間 `pthread_cond_wait` / `pthread_cond_timedwait` で眠り、
   起きたらフラグを戻す。判断してから眠るまでの間に送られた通知はフラグが立った
   ままなので失われず、偽の起床は再確認を1回増やすだけである。
-* **コーダーと監視**: コーダーは `last_start` と `compiles` を `state_mutex` の下で
-  書き、監視は同じ mutex の下で両方を読むので、更新途中の値を見ることはない。
+* **コーダーと監視**: コーダーは `last_start` を `state_mutex` の下で
+  書き、監視は同じ mutex の下で読むので、更新途中の値を見ることはない。
   監視は `simulation_mutex` の下(`burned out` を出力するクリティカルセクション)で
   `stop` を立ててシミュレーションを止め、全コーダーのイベントに通知する。
   コーダーは毎回のログ出力の前と毎回の待機ループで `simulation_mutex` の下で `stop` を
