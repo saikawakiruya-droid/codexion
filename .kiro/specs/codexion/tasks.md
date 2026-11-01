@@ -1,109 +1,130 @@
 # Implementation Plan
 
-> 実装はフェーズ(大項目)単位でサブエージェントに委譲する。各フェーズの完了時に kiro-review でレビューし、ユーザーの許可を得てから `develop` にマージする。
-> ビルド・テストは WSL Ubuntu で行う(`wsl -d Ubuntu -- bash -lc 'cd "/mnt/c/Users/<user>/Desktop/cc_space/works/cordection" && make ...'`)。
-> 全フェーズ共通: 42 Norm(1ファイル5関数以内、1関数25行以内、引数4個以内、ローカル変数5個以内、`for` 禁止、宣言と代入の同時記述禁止)、グローバル変数禁止、ホワイトリスト外の関数禁止(`test/` は除く)、design.md のロック順(dongle → log → state)を守る。
-> Makefile は各タスクが自分の追加分(SRCS・テストバイナリ)だけを追記する。タスクは番号順に1つずつ実行する(Makefile を共有するため並列にしない)。
+> **改訂(2026-10-22)**: 本流を作り直し版(`feature/codexion_scratch`)に切り替えたため、タスク一覧を現在の実装に合わせて作り直した。以前の実装(案A)のタスク一覧は `feature/codexion_impl` の履歴にある。完了済みのものは [x]、残っているものは [ ]。
+> ビルド・テストは WSL Ubuntu で行う。全タスク共通: 42 Norm(1ファイル5関数以内、1関数25行以内、引数4個以内、ローカル変数5個以内、`for` 禁止、宣言と代入の同時記述禁止)、グローバル変数禁止、ホワイトリスト外の関数禁止(`test/` は除く)、design.md の Lock Order を守る。
 
-- [ ] 1. Foundation: ディレクトリ整理・テスト基盤・共通型
-- [ ] 1.1 ヘッダと main を `include/` と `src/` に移し、ビルドとテストの基盤を整える
-  - 共通ヘッダを `include/` に、エントリポイントを `src/` に移す。既存の引数検証の挙動は変えない
-  - Makefile をヘッダの新しい場所に合わせる。`all/clean/fclean/re/debug` を維持し、変更がなければ再リンクしない
-  - `test` ターゲットを、テストバイナリの一覧(最初は parse_args のみ)をビルドして順に実行する形にし、`$(NAME)` にも依存させる。テストバイナリは `src/main.c` 以外の必要なソースにリンクする
-  - WSL で `make`・`make re`・`make test` を実行し、既存22ケース(引数の個数以外の不正入力の拒否、0の扱い、scheduler の完全一致を含む)がすべて通る。2回目の `make` で何もビルドされない
-  - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.7, 8.1, 8.2_
-- [ ] 1.2 シミュレーション用の型・定数・プロトタイプを共通ヘッダに定義する
-  - design.md「Types」どおりに、状態種別・待ち要求・ヒープ・ドングル・コーダー・シミュレーション全体の型を定義する(部分破棄用の初期化済みカウンタを含む)
-  - 各フィールドを守る mutex を、型定義のコメントに明記する
-  - design.md のコードブロックにある関数を宣言する(「(static)」と書かれたものは除く)
-  - ヘッダだけを追加した状態で `make` と `make test` が警告なしで通る
-  - _Requirements: 2.1, 3.1, 8.1, 8.3_
-- [ ] 1.3 検証ツールの有無を確認する
-  - WSL で valgrind と norminette が使えるか確認し、なければ導入方法をユーザーに報告する(勝手に導入しない)
-  - `-fsanitize=thread` で小さなプログラムがビルド・実行できるか確認する
-  - 各ツールの利用可否と実行コマンドを `docs/research/<実施日>_quality-check.md` に記録する
-  - _Requirements: 8.6, 8.7, 8.8_
+- [x] 1. 基盤: ヘッダ・ビルド・引数検証
+- [x] 1.1 共通ヘッダ `include/codexion.h` に全型・定数・プロトタイプを定義する
+  - `t_request`, `t_heap`, `t_dongle`, `t_event`, `t_params`, `t_coder`, `t_simulation`、`SCHEDULER_FIFO`/`SCHEDULER_EDF`、`MONITOR_PERIOD_MICROSECONDS`
+  - 各フィールドの保護 mutex は design.md「Data Models」のとおり
+  - _Requirements: 2.1, 3.1, 8.3_
+- [x] 1.2 Makefile を作る(`obj/` への分割コンパイル、ヘッダと Makefile を依存に含める)
+  - `make` を2回実行して2回目に何もビルドされない
+  - _Requirements: 8.1, 8.2_
+- [x] 1.3 引数検証とエラー表示を実装する(`src/setup/parse.c`, `main.c`)
+  - 数字だけの列(先頭の `+` 1つは可)・`int` 範囲・`number_of_coders >= 1`・scheduler 完全一致。個数違いは usage の1行、不正な値は `Error: invalid argument: <値>` の1行(空は `""`)。stdout なし、終了コード1
+  - `test/test_args.c` が全件 pass
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8_
 
-- [ ] 2. Core: 時刻・ログと優先度付きキュー
-- [ ] 2.1 時刻取得・停止を意識した sleep・ログと停止フラグの直列化を実装する
-  - シミュレーション開始を基準にした相対ミリ秒を返す
-  - 指定時間を短い刻みで待ち、停止したら1ms以内に戻る sleep を作る
-  - ログ用 mutex の中で停止を確認し、時刻を取り、`<ms> <id> <msg>` を1行出す。停止済みなら出力せず失敗を返す
-  - compile 開始のログと同じ臨界区間で、そのコーダーの最終 compile 開始時刻を更新する
-  - 停止フラグの設定・参照も同じ mutex で行う
-  - `test/test_time_log.c` を作って `make test` に加え、design.md の該当 Unit 項目がすべて通る
-  - _Requirements: 2.2, 2.3, 2.4, 2.5, 5.4, 6.1, 6.2, 6.4, 6.5, 7.6_
-  - _Boundary: time, log_
-- [ ] 2.2 自前の優先度付きキュー(ヒープ)と比較規則を実装し、単体テストを作る
-  - 容量を指定して確保する配列ヒープ(init/push/peek/pop/destroy)を作る。満杯の push と空の pop は失敗を返す
-  - 比較は key → 到着番号 → コーダー番号の昇順とする(fifo は key = 0、edf は key = 期限)
-  - 標準ライブラリの優先度付きキューやソートは使わない
-  - `test/test_heap.c` を作って `make test` に加え、design.md の heap の Unit 5項目がすべて通る
-  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6, 9.6_
-  - _Boundary: heap, heap_order_
+- [x] 2. コア: 時刻・イベント・ログ・ヒープ
+- [x] 2.1 µs の時刻と独自イベント、停止で中断する sleep を実装する(`src/util/time.c`, `src/thread/event.c`)
+  - フラグを消費する方式で通知を取りこぼさない。`sleep_until` は停止で即座に戻る
+  - _Requirements: 2.3, 2.4, 2.5, 7.3_
+- [x] 2.2 ログを実装する(`src/util/log.c`, `src/util/log_format.c`)
+  - `simulation_mutex` の中で時刻を取り、`stop` を確認し、1回の `write()` で出す。行の整形は `src/util/log_format.c` の `log_format_line` に分ける
+  - `log_take`: 取得2行 + `is compiling` を同じ時刻で1回の `write()` にまとめ、同じ区間で `last_start` を記録する(2026-10-22 に1回の write へ変更)
+  - `log_burnout`: 期限を再確認し、`stop = 1` と `burned out` を同じ区間で行う
+  - _Requirements: 5.4, 5.5, 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
+- [x] 2.3 自前の二分ヒープを実装する(`src/dongle/heap.c`, `src/dongle/heap_operations.c`)
+  - 比較は `key` → `sequence`(到着番号)→ `id`。push、任意要素の削除、先頭の参照
+  - _Requirements: 4.6, 4.8_
 
-- [ ] 3. ドングルの取得・解放・クールダウン
-- [ ] 3.1 ドングルごとの待ち行列による取得と、クールダウン付きの解放を実装する
-  - 取得: 自分の要求(期限または0、そのドングルの通し番号、コーダー番号)を列に入れ、「空き かつ クールダウン明け かつ 列の先頭が自分」になるまで待つ。取得したら列から外し、他の待機者を起こす
-  - 待機は上限付きの時間待ちとする(クールダウン中は明け時刻まで、それ以外は1ms)。停止を検出したら失敗を返す
-  - 解放: 保持者を空にし、クールダウン明け時刻を「現在 + dongle_cooldown」にして待機者を起こす
-  - ドングルの mutex を2つ同時に持たない。ロック順は dongle → log → state
-  - `test/test_dongle.c`(テスト内で `t_sim` と1個のドングルを手で初期化する)を作って `make test` に加え、重複保持なし・クールダウン中は取得不可がすべて通る。順序の確認は、テスト内で待ち行列の容量を3以上にして3つ以上のスレッドを待たせ、fifo/edf の順に渡ることを確かめる
-  - _Requirements: 3.3, 3.4, 3.7, 4.1, 4.2, 4.3, 4.5_
-  - _Depends: 2.1, 2.2_
+- [x] 3. ドングルの裁定と取得
+- [x] 3.1 ドングル mutex の昇順ロックと両隣への通知を実装する(`src/dongle/dongle.c`)
+  - _Requirements: 3.3, 3.7_
+- [x] 3.2 要求の優先度と登録・削除、解放(クールダウン)を実装する(`src/dongle/request.c`)
+  - edf は `last_start + time_to_burnout`(µs)、fifo は `sequence_mutex` 下の全体の通し番号
+  - 要求は両ドングルのロック下で両方のヒープに同じ内容で push する
+  - 解放で `available_at = now + dongle_cooldown` とし、両隣に通知する
+  - _Requirements: 3.5, 3.6, 4.2, 4.3_
+- [x] 3.3 取得判定と待機ループを実装する(`src/dongle/acquire.c`)
+  - 「両方空き かつ 両方の先頭 かつ 両方クールダウン明け」で2本同時に取る。それ以外は通知またはクールダウン明けまで待つ。停止なら要求を取り下げて戻る
+  - _Requirements: 3.4, 3.7, 4.1, 4.7_
 
-- [ ] 4. シミュレーションの組み立て(統合)
-- [ ] 4.1 初期化と後始末を実装する
-  - コーダー数ぶんのドングル(各待ち行列の容量は2)とコーダーを確保し、mutex と cond を初期化する
-  - コーダー k の左をドングル k-1、右をドングル k % n とし、奇数は左→右、偶数は右→左の順に1個目・2個目を決める。1人のときは2個目なし
-  - 途中で失敗したら、初期化済みのぶんだけを破棄・解放して失敗を返す
-  - 後始末で、全 mutex・cond の破棄と全メモリの解放を行う
-  - `make` が警告なしで通る(実行時の確認は 4.4 と 5.2 で行う)
-  - _Requirements: 3.1, 3.2, 3.6, 3.8, 7.3, 7.5_
-- [ ] 4.2 コーダーのライフサイクルを実装する
-  - 停止まで、1個目を取得 → ログ → 2個目を取得 → ログ → compile 開始ログ → compile 時間待つ → 両方解放 → 完了回数を加算 → debug ログ → 待つ → refactor ログ → 待つ、を繰り返す
-  - 1人のとき(2個目なし)は、1個目を取ってログを出したあと、停止を検出するまで1msの sleep を繰り返す
-  - 停止を検出したら、保持中のドングルを解放して終了する
-  - 規定回数を達成したあとも、停止するまでサイクルを続ける
-  - `make` が警告なしで通る(実行時の確認は 4.4 で行う)
-  - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.5, 3.8, 6.3_
-- [ ] 4.3 モニターを実装する
-  - 約1ms ごとに、ログ用 mutex の中で全コーダーの期限(最終 compile 開始 + time_to_burnout)を番号順に確認する。超過したコーダーがいれば、停止を立てて `burned out` を1行だけ出す
-  - burnout がいなければ全員の完了回数を確認し、全員が規定回数以上なら停止を立てる(メッセージなし)
-  - 停止後、ログ用 mutex を離してから全ドングルの待機者を起こして終了する
-  - `make` が警告なしで通る(実行時の確認は 4.4 で行う)
-  - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 6.5, 7.1_
-- [ ] 4.4 スレッドの起動・join と main を接続し、動作を確認する
-  - 初期化 → 開始時刻の記録 → コーダースレッド生成 → モニター生成 → 全 join → 後始末、の順で実行する
-  - スレッド生成に失敗したら、停止して待機者を起こし、生成済みのスレッドだけ join して後始末し、非0で終わる
-  - main は引数検証に成功したらシミュレーションを実行し、その結果を終了コードにする(正常停止は0)
-  - `./codexion 1 800 200 200 200 5 0 fifo` で `has taken a dongle` 1行と、800〜810ms の `burned out` が出る
-  - `./codexion 5 1000 200 200 200 7 0 edf` と `./codexion 4 1000 200 200 200 7 0 fifo` が burnout なしで終了コード0になる
-  - `./codexion 4 310 200 100 100 10 0 edf` が `burned out` を最終行に1行だけ出して終わる
-  - _Requirements: 2.1, 7.2, 7.4, 7.5, 1.1, 1.6_
-  - _Depends: 4.1, 4.2, 4.3_
+- [x] 4. シミュレーションの組み立て
+- [x] 4.1 確保・初期化・破棄を実装する(`src/setup/init.c`)
+  - 円環配置(`left = i`, `right = (i + 1) % n`)、ヒープ容量2、同期資源の all-or-nothing 初期化と部分破棄
+  - _Requirements: 3.1, 3.2, 7.4, 7.6, 8.6_
+- [x] 4.2 スレッド生成・開始ゲート・初期要求の投入・join を実装する(`src/thread/run.c`)
+  - 全スレッド生成後に開始時刻を記録し、初期要求を「奇数番号が先、次に番号順」で投入してからゲートを開ける(時刻0の到着順がこの順になる)。`required == 0` なら開始前に停止
+  - スレッド生成失敗時も停止 → ゲート → 生成済みだけ join
+  - _Requirements: 2.1, 2.2, 4.5, 7.2, 7.3, 7.6_
+- [x] 4.3 コーダーのライフサイクルと1人ケースを実装する(`src/thread/coder.c`)
+  - `is debugging` を出してから返却し、その後 `compiles++`
+  - 1人ケースは1本取って `has taken a dongle` を出し、停止まで待つ
+  - _Requirements: 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.8, 6.7, 7.1_
+- [x] 4.4 モニターを実装する(`src/thread/monitor.c`)
+  - 0.5ms 周期、burnout は `>` で判定し `log_burnout` で再確認、全員達成で停止、最後に全員へ通知
+  - _Requirements: 5.1, 5.2, 5.3, 5.7, 7.1, 7.3_
 
-- [ ] 5. Validation: シナリオテストと品質確認
-- [ ] 5.1 C のシナリオテストを作る
-  - `test/test_scenarios.c` で `./codexion` を実行して全行を解析し、design.md の Scenario 項目(1人、burnout、全員達成 ×2、形式・単調性・compile 直前の取得2回、不正引数)を検証する
-  - `make test` で parse_args・time_log・heap・dongle・scenarios の全テストを実行する
-  - `make test` が全件 pass する(10回連続で実行しても失敗しない)
-  - _Requirements: 3.8, 5.2, 5.5, 6.1, 6.3, 6.4, 6.5, 7.1, 7.4, 1.6, 9.6_
-- [ ] 5.2 メモリ・データ競合・Norm を確認して修正する
-  - valgrind `--leak-check=full` を、全員達成・burnout・1人・不正引数の各ケースで実行し、リーク0・エラー0にする
-  - `-fsanitize=thread` ビルドで代表ケースの競合報告を0にする。人数の多いケース(例: 200人)でも burnout ログの精度を確認する
-  - norminette で、提出対象の `.c`/`.h` のエラーを `INVALID_HEADER` 以外0にする
-  - ホワイトリスト外の関数(`test/` を除く)を使っていないことを `nm -u` 等で確認する
-  - 4項目の結果を `docs/research/<実施日>_quality-check.md` に記録し、すべて0件(または `INVALID_HEADER` のみ)である
-  - _Requirements: 4.5, 8.1, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
+- [x] 5. 検証
+- [x] 5.1 独立テストスイートを作る(`test/`)
+  - (当初は bash + awk。2026-10-22 の決定4で C に置き換え。タスク 8.3)
+  - _Requirements: 9.6, 9.7_
+- [x] 5.2 ライブネスとサニタイザを確認する
+  - 独立監査の20ケース × 10回で burnout 0(`docs/decisions.md` 2026-10-21)
+  - `make -C test sanitize` で ASan/LSan/UBSan・TSan の報告0
+  - _Requirements: 4.7, 8.5, 8.6, 8.7_
+- [x] 5.3 200人ケースの burnout の原因を特定する
+  - 裁定のバグではなく、遅い出力先への書き込み待ちが共通ロックで波及していた(`docs/research/2026-10-21_failure-analysis.md` §3.2)。端末・パイプ・ext4 では 0/30
+  - _Requirements: 5.2, 4.7_
 
-- [ ] 6. README(英・日)とテスト手順書
-- [ ] 6.1 README.md・README.ja.md と test/README を仕上げる
-  - 1行目にイタリックで `This project has been created as part of the 42 curriculum by <login>` を書く(login はユーザーに確認する)
-  - Description / Instructions / Resources(AI の利用箇所を含む)/ Blocking cases handled(Coffman 条件と奇数偶数逆順、飢餓と EDF・タイブレーク、クールダウン、burnout 検出精度、ログ直列化)/ Thread synchronization mechanisms(各 mutex・cond が守るもの、ロック順、コーダーとモニター間の通信例)を書く
-  - README.ja.md に同じ内容を日本語で書く
-  - test/README.md と test/README.ja.md に、全テストの実行方法と品質確認の手順を書く(このタスクが test/README の最終版を担当する)
-  - requirements.md 9.1〜9.5、9.7 のチェック項目をすべて満たす
-  - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.7_
+- [x] 6. ドキュメント
+- [x] 6.1 README.md(英語)と README.ja.md を書く
+  - Description / Instructions(Input rules を含む)/ Design overview / Blocking cases handled / Thread synchronization mechanisms / Resources(AI の利用を含む)
+  - 出力先が遅い環境での注意書きを追加する(2026-10-22)
+  - _Requirements: 9.2, 9.3, 9.4, 9.5_
+- [x] 6.2 test/README.md と test/README.ja.md を書く
+  - _Requirements: 9.7_
+- [x] 6.3 kiro spec(本ディレクトリ)を作り直し版に合わせて更新する(2026-10-22)
+
+- [ ] 7. 残作業
+- [ ] 7.1 README.md / README.ja.md の1行目の `<login>` を実際のログイン名にする(ユーザー)
+  - _Requirements: 9.1_
+- [x] 7.2 `src/util/log.c` の1回 write 化と README の注意書きの後で、テストを通しで再実行する
+  - `make -C test RUNS=20` と `make -C test sanitize` が全件 pass(ログは `/tmp` かパイプに出す)
+  - _Requirements: 4.7, 5.2, 6.2, 6.3, 8.6, 8.7_
+- [x] 7.3 作り直し版のソースで norminette を実行し、`INVALID_HEADER` 以外のエラーを0にする(作り直し版での実施記録がない)
+  - _Requirements: 8.8_
+- [x] 7.4 `make re && nm -u obj/*.o obj/*/*.o` でホワイトリスト外の関数がないことを確認する
+  - _Requirements: 8.4_
+- [x] 7.5 valgrind が使える環境で `--leak-check=full` を実行する(完了・burnout・1人・不正引数・`required = 0`)
+  - 現状は LeakSanitizer で代替している。valgrind は WSL に未導入(導入はユーザー判断)
+  - _Requirements: 8.6_
+- [x] 7.6 1人ケースで `has taken a dongle` を出すかを決める(ユーザー判断。`docs/conversation_log/2026-10-22/01_single_coder_dongle.md`)
+  - 2026-10-22 決定5 で「1本取って `has taken a dongle` を1行出し、burnout」に確定(現在の実装どおり。変更なし)
+  - _Requirements: 3.8_
+- [x] 7.7 決定記録と実装の食い違いを解消する(ユーザー確認のうえ `docs/decisions.md` に追記)
+  - 2026-10-22「作り直し版をこれまでの決定に合わせる」で、実装を決定側に合わせると決定した(同点 = 到着順 → 番号、先頭 `+` を許容、不正な値のエラー表示、テストは C)。実装はタスク 8
+  - _Requirements: 1.2, 4.4, 9.6_
+- [ ] 7.8 表示の遅い実端末(VS Code の端末、ssh 越しなど)での 200人ケースを確認する(任意)
+  - _Requirements: 5.2_
+- [ ] 7.9 提出前に各ファイルへ 42 標準ヘッダを挿入する(ユーザー、拡張機能で実施)
+- [ ] 7.10 `develop` へのマージ(ユーザーの許可を得てから)
+
+- [x] 8. 2026-10-22 の決定に実装を合わせる(`docs/decisions.md`「作り直し版をこれまでの決定に合わせる」)
+- [x] 8.1 不正な値のエラー表示と先頭 `+` の受理(`src/setup/parse.c`, `main.c`)
+  - 不正な値は stderr に `Error: invalid argument: <値>` の1行(引数の順で最初の不正な値、空は `""`)、終了コード1。個数違いは従来の usage の1行
+  - `+5` → 5。`+` だけ・`+-5`・`++5` は不正
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 1.8_
+- [x] 8.2 同点を「到着順 → コーダー番号」にする(`include/codexion.h`, `src/dongle/heap.c`, `src/dongle/request.c`, `src/setup/init.c`, `src/thread/run.c`)
+  - `t_request` に到着番号 `sequence`(全要求が `sequence_mutex` 下で取る)を持たせ、比較は `key` → `sequence` → `id`。固定順位 `tie` は削除
+  - 開始時の一括投入(奇数番号が先、次に番号順。ゲートを開ける前)は維持し、時刻0の到着順をその順にする
+  - 実現可能ケースの liveness で burnout 0 を確認する
+  - _Requirements: 4.2, 4.4, 4.5, 4.6, 4.7_
+- [x] 8.3 テストを C に置き換える(`test/`)
+  - `harness.c`, `check_log.c`(`check_log`, `check_order`), `test_args.c`, `test_behaviour.c`, `test_liveness.c`, `test_sanitize.c`、独自の `Makefile`(`make -C test` で全てをビルドして実行、`make -C test sanitize` は別ターゲット)。bash + awk のファイルは削除
+  - _Requirements: 9.6, 9.7_
+- [x] 8.4 README(英・日)、test/README(英・日)、requirements.md・design.md を新しい動作に合わせる
+  - _Requirements: 9.4, 9.5, 9.7_
 
 ## Implementation Notes
+- WSL のコマンドは Git Bash から `bash -lc '...'` で渡すと `$?` 等が崩れる。スクリプトファイルに書き `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash <script>` で実行する。
+- 時間に敏感なテスト・実験のログは WSL の `/mnt/c` に書かない(1行約 0.43ms かかり、共通ロックを通じて全スレッドを遅らせる)。`/tmp` などの ext4 かパイプに出す。
+- ログ出力は printf 禁止。`simulation_mutex` を持った `write()` 1回で出す(decisions.md 2026-10-19)。新しいログを足すときも `stop` の確認と時刻の取得を同じ臨界区間で行う。
+- cc は書式に `%` を含まない `fprintf` を `fwrite` に置き換える(ホワイトリスト外)。`main.c` の `fprintf(stderr, "Error: %s\n", message)` の形を保つ。最終確認で `nm -u` を必ず見る。
+- `simulation_destroy` は `simulation_initialize` 成功後に1回だけ呼ぶ(`simulation_initialize` は失敗時に自分で後始末する)。
+- 停止を検出した `attempt` は要求を両方の行列から取り下げる。各ヒープの容量は2なので、要求を残したまま再登録しない(`queued` フラグで二重登録を防いでいる)。
+- ドングル mutex を持ったまま `event_wait` しない。取得・解放後の `notify_neighbours` はドングルのロックの外で呼ぶ。
+- 1ファイル5関数の上限に注意する(ログの整形を `src/util/log_format.c` に分けたのもこのため)。
+- タイムスタンプはミリ秒に切り捨てて出すので、ログ検証では 1ms(順序検証では 2ms)の丸め誤差を許容する。

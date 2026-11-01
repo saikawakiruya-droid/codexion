@@ -1,45 +1,46 @@
 NAME		= codexion
+
 CC			= cc
 CFLAGS		= -Wall -Wextra -Werror -pthread
-INCLUDES	= -I.
+INCLUDES	= -Iinclude
+
+OBJ_DIR		= obj
+HEADERS		= include/codexion.h include/codexion_types.h include/internal.h
 
 SRCS		= main.c \
-			  src/parse_args.c \
-			  src/arg_error.c
-OBJS		= $(SRCS:.c=.o)
+			  src/setup/parse.c \
+			  src/setup/init.c \
+			  src/thread/run.c \
+			  src/thread/event.c \
+			  src/thread/coder.c \
+			  src/thread/monitor.c \
+			  src/util/time.c \
+			  src/util/log.c \
+			  src/util/log_format.c \
+			  src/dongle/heap.c \
+			  src/dongle/heap_operations.c \
+			  src/dongle/priority.c \
+			  src/dongle/dongle.c \
+			  src/dongle/request.c \
+			  src/dongle/acquire.c
 
-TEST_BIN	= test/test_parse_args
-TEST_SRCS	= test/test_parse_args.c \
-			  src/parse_args.c \
-			  src/arg_error.c
+OBJS		= $(addprefix $(OBJ_DIR)/, $(SRCS:.c=.o))
 
 all: $(NAME)
 
 $(NAME): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o $(NAME)
 
-%.o: %.c codexion.h
+$(OBJ_DIR)/%.o: %.c $(HEADERS) Makefile
+	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
 
-# -DDEBUG build: prints arg_fail() diagnostics (docs/decisions.md 2026-09-05).
-# Rebuilds from scratch so no object mixes debug/non-debug flags.
-debug: fclean
-	$(MAKE) CFLAGS="$(CFLAGS) -DDEBUG" $(NAME)
-
-# Builds and runs the parse_args test program (test/, see test/README.md).
-# Not part of the graded 42 submission; not norm-checked.
-test: $(TEST_BIN)
-	./$(TEST_BIN)
-
-$(TEST_BIN): $(TEST_SRCS) codexion.h
-	$(CC) $(CFLAGS) $(INCLUDES) $(TEST_SRCS) -o $(TEST_BIN)
-
 clean:
-	rm -f $(OBJS) $(TEST_BIN)
+	rm -rf $(OBJ_DIR)
 
 fclean: clean
 	rm -f $(NAME)
 
 re: fclean all
 
-.PHONY: all clean fclean re debug test
+.PHONY: all clean fclean re

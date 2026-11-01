@@ -282,3 +282,195 @@ T03/T04着手時に、上記「要検討」の3項目について最終決定し
 3. **テストは C のみ**: 単体テスト(parse_args, heap)に加え、`codexion` を実行してログを検査する
    C のシナリオテストを `test/` に置く(提出対象外なので `popen` 等ホワイトリスト外の関数も使用可)。
 4. **ディレクトリ整理**: `codexion.h` → `include/codexion.h`、`main.c` → `src/main.c`。`-Iinclude`。
+
+## 2026-10-19: ログ出力は printf ではなく write 1回/行
+
+**決定**: ログ1行を `"<ts> <id> <msg>\n"` としてローカルバッファに組み立て、`write(1, buf, len)` を1回だけ呼ぶ。
+`log_mtx` 保持前提の `log_line_locked()`(`src/log_line.c`)を設け、`log_state` とモニターの `burned out` 出力で共用する。
+
+**理由**: stdout がパイプやファイルのとき `printf` は全バッファリングになり、`fflush` はホワイトリスト外。
+`| grep` や `timeout` での実行時に、ログが実時刻に出ない・kill 時に失われる。これでは「burned out を10ms以内に表示」(要件 5.2)を
+読み手側から保証できない。`write` なら出力が即座に、行単位で不可分に届く。
+
+**検討した代替案**: printf のまま(パイプ時に要件違反)。`setvbuf` でバッファを切る(ホワイトリスト外)。
+
+## 2026-10-19: ドングル取得を案B(両方そろったら同時取得)に変更 — 案A を上書き
+
+**決定**: 最終検証で要件 4.5(EDF ライブネス)未達が判明したため(bugs.md 2026-10-19)、ユーザー判断で案B に変更する。
+1. 要求時に「整理券」`{key, seq, coder_id}` を1枚発行し、左右両方のドングルの列に同じ券で並ぶ。
+   key は edf なら `last_compile_start + time_to_burnout`、fifo なら 0。**seq は全体で1本の通し番号**(`t_sim.next_seq`、log_mtx で保護)。
+2. 「両方の列で先頭 かつ 両方とも空き かつ 両方ともクールダウン明け」になったら2個同時に取得し、両方の列から券を外す。
+   1個だけ保持して待つことはない(保持と待機を排除)。ログ `has taken a dongle` は取得時に2行続けて出す。
+3. 2つのドングル mutex は、番号の小さいドングル → 大きいドングルの固定順でロックする(mutex 同士のデッドロック防止)。
+   ロック順は「dongle(小) → dongle(大) → log → state」。待機は番号の小さいドングルの cond で上限1ms(クールダウン中は明け時刻まで)。
+4. 奇数偶数逆順は不要になるため廃止(`first` = 番号の小さいドングル、`second` = 大きいドングル)。
+5. 1人のとき: ドングルは1個しかなく2個そろわないため、`has taken a dongle` を出さずに `time_to_burnout` で burnout する(要件 3.8 を変更)。
+
+**理由**:
+- 券の優先順位 (key, seq, coder_id) が全体で一貫した全順序になる。いま待っている中で最優先の券は、必ず自分の両方の列で先頭になり、ドングルが空くのを待つだけで取得できる。
+  そのため待ちの循環(デッドロック)が起きない。EDF では期限の早い人が両方の列で優先されるので、「2個目の列で先着者に負ける」飢餓がなくなる。
+- 以前の反例(要求時に両方へ予約するとデッドロック)は「1個目を保持したまま2個目の予約を待つ」組み合わせが原因で、同時取得なら起きない。
+- seq をドングルごとにすると、3人の輪で A<B、B<C、C<A という食い違いが起こり得るため、全体で1本にする。
+
+**検討した代替案**: 案Aのまま、1個目を取る前に2個目の列も確認する改良(複雑さは案Bと同程度で、保持と待機が残る)。
+要件 4.5 の「実現可能」の範囲を狭める(評価で指摘されるリスク)。
+
+## 2026-10-20: 案B の押さえルールを「両隣より優先の人だけ」に修正、裁定 mutex を導入
+
+**背景**: 案B(先頭の整理券がドングルを押さえる)を実装したところ、押さえが連鎖して同時に1人しかコンパイルできず、
+`5 1000 200 200 200 7 0 edf` でも burnout した(実装担当の報告、bugs.md 2026-10-19 の続き)。
+
+**決定**(ユーザー判断):
+1. 整理券がドングルを押さえる(他人に取らせない)のは、その券の持ち主が**自分の両方の列で先頭**のとき(= 待っている両隣より優先)だけ。
+   それ以外の券は押さえない。
+2. コーダー C が2個を取得できる条件: 両方とも空き かつ 両方クールダウン明け かつ、C の各ドングルの列の先頭が「C 自身」または「押さえていない人」。
+3. 列・整理券・取得判定は、全体で1本の**裁定 mutex** `t_sim.arb_mtx` と `t_sim.arb_cond` で守る。整理券番号 `next_seq` も arb_mtx で守る。
+   各ドングルの状態(`holder`, `available_at`)は従来どおりドングル自身の `mtx` で守り、arb_mtx を持ったまま更新する。
+   ロック順: arb_mtx → dongle mtx(番号順) → log_mtx → state_mtx。待機は arb_cond の timedwait(1ms またはクールダウン明けまで)。
+   解放時とモニターの停止時は arb_cond を broadcast する。
+
+**理由**:
+- いちばん優先の券(edf なら期限が最も近い)は必ず両隣より優先なので、両方を押さえられ、使用中の人のコンパイル終了とクールダウン明けで必ず取得できる(飢餓なし)。
+- 押さえる人同士は隣り合わない(隣同士なら一方が負けている)ので、押さえが連鎖しない。空いたドングルは押さえていない人が使えるので、並列性が保たれる。
+- 判定に隣の人の列まで見る必要があり、ドングル mutex を最大4個ロックするより、裁定 mutex 1本の方が単純で説明しやすい。判定は一瞬なので直列化の影響は小さい。
+
+**検討した代替案**: ドングル mutex を最大4個、番号順にロックして判定する(mutex を増やさずに済むが実装と Norm 対応が複雑)。
+案A に戻して要件 4.5 の範囲を狭める。
+
+## 2026-10-20: 案B を撤回し案A に戻す — 要件 4.5 の解釈を原文に合わせて修正
+
+**決定**(ユーザー確認済み): 2026-10-19/20 の案B(両方同時取得・裁定 mutex)を撤回し、実装済みの案A(ドングルごとの待ち行列、
+奇数偶数逆順で1個ずつ取得)に戻す。案B の未コミット作業は破棄し、案B の仕様変更コミットは打ち消した(この記録と、上の案B の2エントリは履歴として残す)。
+
+**理由**: 課題原文を読み直した結果、前提を取り違えていた。
+- 原文は「`scheduler`: The arbitration policy used by **dongles** to decide who gets them」「the **dongle** must grant access according to scheduler」で、
+  裁定の主体は各ドングル(ドングルごとの待ち行列)。ログ例もドングルを1個ずつ取っている。案A がこの想定どおりで、案B は想定から外れていた。
+- 要件 4.5 の原文は「no coder should be **starved of dongles** and burn out under edf, provided the parameters are feasible」。
+  求められているのは、edf で各ドングルが期限の近い者を優先して飢餓を防ぐことで、最終検証が独自に選んだ際どいパラメータ
+  (`6 610 200 100 100` など)で理論上最適な並列度を出すことまでは求めていない。これを要件と取り違えたのが案B の発端。
+- requirements.md 4.5 を原文どおりの表現に修正し、確認には評価で一般的な現実的パラメータを使う。
+
+**教訓**: 検証担当が出した「要件未達」は、課題原文の文言と照らしてから設計変更に進む。
+
+## 2026-10-20: 不正引数のエラー表示と 0 の扱いを変更(課題文のみの監査を受けて)
+
+**決定**(ユーザー判断):
+1. 値が不正な引数でも、**通常ビルドで stderr に1行のエラー**を出す(例: `Error: invalid argument: FIFO`)。終了コードは1のまま。
+   2026-09-05 / 09-11 の「診断は DEBUG ビルドのみ」を上書きする。
+2. `time_to_burnout = 0` と `number_of_compiles_required = 0` を**エラーにしない**(2026-09-10 決定5 の最小値を変更。最小値は coders=1、それ以外はすべて 0)。
+   - `time_to_burnout = 0`: 開始直後に burnout し、`0 <id> burned out` が最終行になる。
+   - `number_of_compiles_required = 0`: 全員が「0回以上コンパイル済み」を満たすため、スレッドを起動せずログなしで終了コード0。
+
+**理由**: 課題が拒否対象に挙げているのは「負の数・非整数・fifo/edf 以外」だけで、0 を拒否するのは独自の制限になる。
+エラー表示がないと、評価者には「拒否されたのか落ちたのか」が分かりにくい。
+
+## 2026-10-21: 失敗原因の分析結果と要件 4.5 の再修正
+
+**決定**:
+1. 2026-10-20 に requirements.md 4.5 へ加えた「理論上最適な並列度での無 burnout までは求めない」を**取り消す**。
+   「実現可能」は理論上 burnout しない時間割が存在すること、と定義し直す。確認には奇数人数・休憩=コンパイル・小さい余裕を含める。
+   2026-10-20「案B を撤回し案A に戻す」の理由のうち、4.5 の解釈に関する部分は誤りだった(課題文だけを渡した監査で、案A が実現可能な条件で飢餓を起こすことが確認された)。
+2. 課題文だけを渡してゼロから作り直した `feature/codexion_scratch` が、独立監査の20ケース × 10回ですべて burnout 0。
+   以前の実装(案A・案B)が失敗した原因と、作り直しのどの要素がそれを防いでいるかを `docs/research/2026-10-21_failure-analysis.md` にまとめた。
+   要素を1つずつ外した実験は計算モデルによる結果で、実機での確認は SSD 接続後に行う。
+
+**教訓**(詳細は分析記録 §4・§5): 動的な要件(ライブネス)は設計段階で論証と崩す条件のテストを用意する。検証で問題が出たら、
+設計変更や要件緩和の前に、まず原因を特定する。
+
+## 2026-10-22: 本流を作り直し版(feature/codexion_scratch)に切り替える
+
+**決定**(ユーザー指示): 課題文だけで作り直した `feature/codexion_scratch` を本流とする。`docs/` と `.kiro/` は
+`feature/codexion_impl` から移した。`feature/codexion_impl`(案A の実装と経緯)は記録として残す。
+
+**理由**: 独立監査で全ケース合格。以前の実装(案A)は奇数人数・休憩が短い条件で飢餓を起こす(docs/research/2026-10-21_failure-analysis.md)。
+作り直し版の200人ケースの burnout は、ログを WSL の `/mnt/c` に書いたときだけ起きる環境起因の問題で、端末・パイプ出力では 0/30。
+
+**注意**: `.kiro/specs/codexion/` の design.md / tasks.md は案A(以前の実装)を前提に書かれている。作り直し版の設計は README.md
+(Blocking cases handled / Thread synchronization mechanisms)にある。仕様書を作り直し版に合わせて更新するかは別途判断する。
+未決: 出力負荷を下げる修正(取得2行+compiling を1回の write にまとめる)と、README への出力先の注意書き。
+
+## 2026-10-22: src/ を役割ごとのフォルダに分け、標準ヘッダーを codexion.h に集約
+
+**決定**(ユーザー判断): スレッドの処理を追いやすくするため、src/ を4つに分ける。
+`src/thread/`(run.c 起動・開始ゲート・join、coder.c、monitor.c、event.c コーダーごとの待機)、
+`src/dongle/`(dongle.c、request.c、acquire.c、heap.c、heap_ops.c)、`src/setup/`(parse.c、init.c)、`src/util/`(time.c、log.c)、
+`src/main.c` は直下。各 .c で個別に読み込んでいた標準ヘッダーは `include/codexion.h` にまとめ、各 .c は `#include "codexion.h"` だけにする。
+
+**理由**: スレッドの流れ(起動 → コーダー/モニター → 待機)を1つのフォルダで追えるようにする。42 でよく使われるヘッダー集約の書き方に合わせる。
+**検討した代替案**: スレッドだけ分けて他は直下のまま。
+
+## 2026-10-22: 作り直し版をこれまでの決定に合わせる(ユーザー指示)
+
+**決定**:
+1. 不正な値の引数: stderr に `Error: invalid argument: <不正だった値>` の1行(2026-10-20 決定1)。引数の個数違いは従来の usage 表示でよい。
+2. 先頭の `+` を受け付ける(`+5` → 5。2026-09-10 決定4)。
+3. edf の同点は「到着順 → コーダー番号の小さい方」(2026-10-19 決定1)。開始時の要求は、スレッドを動かす前に「奇数番号が先、次に番号順」でまとめて投入するので、開始時の到着順がその順番になる。
+   「奇数が先」は同点の決め方ではなく、開始時の投入順の役割になる。
+   実機の要素外し実験の版 c(同点=到着順+開始時の一括投入)で、飢餓防止の効果が保たれることを確認済み(failure-analysis §3.1)。
+4. テストは C で書く(2026-10-19 design 決定3)。bash+awk のテストを C に置き換える。
+5. 1人のとき: 1本取って `has taken a dongle` を1行出し、burnout(2026-10-19 決定4。作り直し版はすでにこの動作)。
+
+## 2026-10-28: 短縮した識別子を省略しない名前に統一する
+
+**決定**(ユーザー指示・範囲もユーザーが選択): `src/` と `include/` の型・構造体メンバー・関数・マクロ・引数・ローカル変数の
+短縮名を、省略しない英単語に直す。ループ変数の `i`・`j` と、C で慣習的な `argc`・`argv`・`id` は残す。
+ファイル名も `heap_ops.c` → `heap_operations.c`、`log_fmt.c` → `log_format.c` に変える。
+- 主な対応: `t_sim` → `t_simulation`(メンバー `sim` → `simulation`)、`t_req` → `t_request`、`mtx` → `mutex`、
+  `sim_mtx` → `simulation_mutex`、`seq_mtx` → `sequence_mutex`、`avail_at` → `available_at`、`cap` → `capacity`、
+  `seq` → `sequence`、`ev` → `event`、`idx` → `index`、`n_mtx_ok` → `initialized_count`、`req_pool` → `request_pool`
+- `t_params` のメンバーは課題の引数名に合わせる(`number_of_coders`、`time_to_burnout`、…、`dongle_cooldown`、`scheduler`)
+- 関数: `sim_*` → `simulation_*`(`sim_init` → `simulation_initialize`)、`parse_args` → `parse_arguments`、
+  `now_us` → `now_microseconds`、`us_to_ts` → `microseconds_to_timespec`、`pair_ids` → `pair_dongle_ids`、
+  `log_fmt_line` → `log_format_line` など。マクロ: `SCHEDULER_FIFO`/`SCHEDULER_EDF`、`MONITOR_PERIOD_MICROSECONDS`
+- README・`.kiro/specs`・`implementation_plan.md` の名前も合わせた。`decisions.md`・`bugs.md`・調査記録・会話ログは当時の記録として旧名のまま残す。
+- `test/` のテストプログラムは実行ファイルだけを使うので対象外(テスト側の短縮名は今回は直していない)。
+
+**理由**: 読みやすさ。名前から役割が分かるようにする。
+**検討した代替案**: 型・メンバー・関数名だけ直してローカル変数は残す / `t_params` のメンバーだけ引数名に合わせる。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test`(args・behaviour・liveness)と `make -C test sanitize` がすべて合格。
+
+## 2026-10-29: 構造体の定義を include/structs.h に分ける
+
+**決定**(ユーザー指示): 構造体の typedef(`t_request`、`t_heap`、`t_dongle`、`t_event`、`t_params`、`t_coder`、`t_simulation`)を
+`include/structs.h` に移す。`include/codexion.h` には標準ヘッダー・定数マクロ・関数プロトタイプを残し、`structs.h` を読み込む。
+各 .c は今までどおり `#include "codexion.h"` だけ(2026-10-22 の「ヘッダー集約」は維持)。`structs.h` は単体でも読み込めるよう `<pthread.h>` だけ自分で読み込む。
+Makefile の `HEADER` に `structs.h` を追加(テストの Makefile は `include/*.h` を見るので変更不要)。
+
+**理由**: 型の定義とプロトタイプを分けて読みやすくする。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test` と `make -C test sanitize` がすべて合格。
+
+## 2026-11-01: main.c を直下に、ヘッダーを公開用と内部用に分け、スケジューラを enum + 関数ポインタにする
+
+**決定**(ユーザー指示、分け方とファイル名はユーザーが選択):
+1. `src/main.c` をプロジェクト直下の `main.c` に移す。Makefile の `SRCS` は `main.c` と `src/...` をパス付きで並べ、`obj/` に同じ構成で出力する。テストの Makefile も `$(ROOT)/main.c` を加える。
+2. ヘッダーを3つにする。
+   - `include/codexion.h`: main.c が呼ぶ関数(`parse_arguments`、`simulation_initialize`、`simulation_run`、`simulation_destroy`)の宣言だけ。`codexion_types.h` を読み込む。main.c はこれだけを読み込む。
+   - `include/codexion_types.h`(旧 `structs.h`): 型の定義。
+   - `include/internal.h`: `src/` の .c が読み込むヘッダー。標準ヘッダー・定数・それ以外の全プロトタイプ。`codexion.h` も読み込む。
+   2026-10-22 の「各 .c は `codexion.h` だけ」は、「main.c は `codexion.h`、src/ は `internal.h` だけ」に置き換わる。
+3. スケジューラを `t_scheduler` enum(`SCHEDULER_FIFO`、`SCHEDULER_EDF`、`SCHEDULER_COUNT`)にし、優先度の計算を関数ポインタ `t_priority_function` で扱う。
+   `src/dongle/priority.c` に `fifo_priority`(到着番号)と `edf_priority`(期限)を置き、`priority_function(scheduler)` が enum を添字にした配列から関数を返す。
+   初期化時に `simulation->priority` に入れ、`coder_enqueue` は `simulation->priority(coder, sequence)` を呼ぶだけ(if による分岐をなくした)。
+   引数解析も enum を添字にした名前の配列(`names[SCHEDULER_FIFO] = "fifo"`)で照合する。
+
+**理由**: main から見える入口と内部の実装を分ける。スケジューラの追加・切り替えを、分岐ではなく表で扱う。
+**検討した代替案**: 内部ヘッダーを src/ のフォルダごとに分ける / main が呼ぶ関数の本体を直下の codexion.c にまとめる。
+関数ポインタをグローバル変数の表に置く案は、42 の Norm(グローバル変数の制限)を避けて、関数内のローカル配列にした。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0(関数ポインタの typedef に合わせて前方宣言の桁を揃えた)、`make -C test` と `make -C test sanitize` がすべて合格。
+
+## 2026-11-01: ソースのコメントは develop 側だけ残して日本語にし、main 側はコメントなしにする
+
+**決定**(ユーザー指示): develop に入れる版(現在の `feature/codexion_scratch`)のソース・ヘッダーのコメントをすべて日本語にした。
+ヘッダー内のファイル名だけの見出し(`/* thread/run.c */` など)はそのまま。1行は全角を2桁と数えて80桁以内。
+main に入れる版はコメントをすべて取り除く。**main 側の作り方とマージの時期は未決**(main・develop へのマージはユーザーの許可が必要)。
+
+**理由**: (ユーザー指示)提出・公開する main は簡潔にし、学習・開発用の develop には日本語の説明を残す。
+
+## 2026-11-01: main.c のエラーメッセージを codexion.h の define にする
+
+**決定**(ユーザー指示): main.c の関数内に文字列を書かず、`include/codexion.h` の `#define` を渡す。
+`ERROR_FORMAT`("Error: %s\n")、`ERROR_INVALID_VALUE_FORMAT`、`EMPTY_VALUE`、`ERROR_INITIALIZATION`、`ERROR_THREAD_CREATION`、`ERROR_USAGE`。
+`ERROR_USAGE` は1つの define にまとめ、80桁に収めるためソース上だけ行末の `\`(行の継続)で改行する。出力は従来どおり1行。
+**検討した代替案**: enum でエラー番号にする(番号→文字列の表を .c に書くことになるので不採用)/ usage を複数の define に分けて連結する
+(他のマクロを参照する define は norminette の PREPROC_CONSTANT エラーになったので不採用)。
+**注意**: Norm の文書は複数行マクロを禁止しているが、現行の norminette は行継続した文字列の define をエラーにしない。評価で指摘された場合は、usage を短くするなどで1行にする。
