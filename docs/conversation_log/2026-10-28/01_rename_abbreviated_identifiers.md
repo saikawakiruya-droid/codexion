@@ -63,3 +63,7 @@
   違反ではない。なくす案(放す前に達成人数を数えて stop)を提示、未決。同じ調査記録に追記。
 - 質問: 新しい mutex が必要か → 不要(simulation_mutex で finished_count を守る)と回答。
 - 依頼: 「それで実装して」→ `log_debugging()` を追加、モニターは burnout のみに。README・design.md・decisions.md・調査記録を更新。
+- 依頼: 「リモートへの反映終わらせといて」→ リモートが無かったため確認のうえ、private の `codexion` を作成して main・develop を push。
+  先に作業ブランチ → develop(0507f8c)→ main(1b90843、コメントを消し直し)とマージ。公開前の個人情報点検も実施。
+  ついでに、日本語化で `\n` が改行になっていた log_format.c のコメントを修正(047480f)。
+  この記録のコミットは作業ブランチのみ(リモートには未反映)。
