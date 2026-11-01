@@ -20,3 +20,8 @@
 ## 決定事項・未決事項
 
 - なし
+
+## 追加の質問: `size` と `capacity` の違い
+
+- `capacity` は枠の数(2、固定)、`size` は今入っている数(0〜2、push/remove で増減)と回答
+- `docs/research/2026-11-01_heap.md` に追記
