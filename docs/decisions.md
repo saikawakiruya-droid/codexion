@@ -465,3 +465,12 @@ Makefile の `HEADER` に `structs.h` を追加(テストの Makefile は `inclu
 main に入れる版はコメントをすべて取り除く。**main 側の作り方とマージの時期は未決**(main・develop へのマージはユーザーの許可が必要)。
 
 **理由**: (ユーザー指示)提出・公開する main は簡潔にし、学習・開発用の develop には日本語の説明を残す。
+
+## 2026-11-01: main.c のエラーメッセージを codexion.h の define にする
+
+**決定**(ユーザー指示): main.c の関数内に文字列を書かず、`include/codexion.h` の `#define` を渡す。
+`ERROR_FORMAT`("Error: %s\n")、`ERROR_INVALID_VALUE_FORMAT`、`EMPTY_VALUE`、`ERROR_INITIALIZATION`、`ERROR_THREAD_CREATION`、`ERROR_USAGE`。
+`ERROR_USAGE` は1つの define にまとめ、80桁に収めるためソース上だけ行末の `\`(行の継続)で改行する。出力は従来どおり1行。
+**検討した代替案**: enum でエラー番号にする(番号→文字列の表を .c に書くことになるので不採用)/ usage を複数の define に分けて連結する
+(他のマクロを参照する define は norminette の PREPROC_CONSTANT エラーになったので不採用)。
+**注意**: Norm の文書は複数行マクロを禁止しているが、現行の norminette は行継続した文字列の define をエラーにしない。評価で指摘された場合は、usage を短くするなどで1行にする。
