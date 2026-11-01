@@ -98,6 +98,7 @@ typedef struct s_simulation
 	t_request			*request_pool;
 	t_coder				*coders;
 	pthread_t			monitor;
+	int					finished_count;
 	int					initialized_count;
 }	t_simulation;
 

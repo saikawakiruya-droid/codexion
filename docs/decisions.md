@@ -474,3 +474,31 @@ main に入れる版はコメントをすべて取り除く。**main 側の作�
 **検討した代替案**: enum でエラー番号にする(番号→文字列の表を .c に書くことになるので不採用)/ usage を複数の define に分けて連結する
 (他のマクロを参照する define は norminette の PREPROC_CONSTANT エラーになったので不採用)。
 **注意**: Norm の文書は複数行マクロを禁止しているが、現行の norminette は行継続した文字列の define をエラーにしない。評価で指摘された場合は、usage を短くするなどで1行にする。
+
+## 2026-11-01: develop・main へマージし、main だけコメントを取り除く
+
+**決定**(ユーザー許可): `feature/codexion_scratch` を develop にマージ(4f148a2)。docs・`.kiro`・`.gitignore` の衝突は作業ブランチの版を採用した
+(develop の文書は `feature/codexion_impl` 経由で作業ブランチに引き継がれており、作業ブランチの版が上位互換。マージ結果は作業ブランチと同一)。
+続けて develop を main にマージ(99af537)し、main の上でだけ `main.c`・`src/`・`include/` のコメントを取り除いた(55c5b91)。テストのソースは対象外。
+usage の define(行継続)は今の形のままにする(ユーザー判断)。
+
+**確認**: コメントを除いた版と develop の版をプリプロセスして比べ、空白以外が一致(コードは同じ)。ビルド・norminette(ヘッダー以外 0)・
+`make -C test`・`make -C test sanitize` が main で合格。
+
+**今後の注意**: main だけにコメント削除のコミットがあるので、次に develop を main にマージすると、develop 側でコメントを変えた箇所が衝突する。
+その場合は、develop をマージしたあと、同じ手順(`/* ... */` を取り除き、3行以上の空行を1行にし、`{` 直後の空行を消す)でもう一度コメントを除き、
+プリプロセス後の一致とテストを確認してからコミットする。
+
+## 2026-11-01: 全員の達成をコーダー自身が判定し、ドングルを返す前に止める
+
+**決定**(ユーザー指示): `log_debugging()`(src/util/log.c)を追加し、`is debugging` の出力と同じ `simulation_mutex` の区間で
+`compiles++` を行う。ちょうど必要回数に達したら `finished_count++`(`t_simulation` に追加、`simulation_mutex` で保護)、
+全員そろったらその場で `stop = 1`。`compile_debug_refactor` はこれを `coder_release` の**前**に呼ぶ。モニターは burnout だけを見る。
+新しい mutex は追加しない。`compiles` はモニターが読まなくなったので、保護を `state_mutex` から `simulation_mutex` に移した。
+
+**理由**: 以前は、最後の組がドングルを返した直後に、すでに達成済みの隣が同じ ms に取得して `is compiling` を出し、
+そのあとモニターが停止に気づくため、余分なコンパイルが始まった直後に打ち切られていた(docs/research/2026-11-01_efficiency-check.md)。
+**検討した代替案**: 毎回全員の `compiles` を見て回る(1回ごとに全員ぶんの `state_mutex` を取るので不採用)/ 新しい mutex でカウンタを守る(不要)。
+**結果**: 余分なコンパイルの打ち切りは 4〜200人の5条件で 0。5人・休憩 400ms の条件で、終了と同じ ms に1人が始めているが、
+これは最後の人とドングルを共有しない人が、最後の人のコンパイル中に正当に始めたもの(シミュレーションがまだ終わっていない時点)。
+200人の終了は 1628ms → 1609ms。ビルド・norminette・`make -C test`・`make -C test sanitize` 合格。

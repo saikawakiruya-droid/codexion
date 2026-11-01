@@ -35,6 +35,30 @@ void	log_state(t_coder *coder, const char *message)
 }
 
 /*
+** コンパイルを終えた: "is debugging" を出し、同じ臨界区間で回数を数える。
+** 必要回数にちょうど達したら finished_count を増やし、全員そろったら
+** その場で stop を立てる。ドングルを放す前に呼ぶので、起こされた隣は
+** stop を見て "is compiling" を出さず、これが最終行になる。
+*/
+void	log_debugging(t_coder *coder)
+{
+	t_simulation	*simulation;
+
+	simulation = coder->simulation;
+	pthread_mutex_lock(&simulation->simulation_mutex);
+	if (!simulation->stop)
+	{
+		write_lines(coder, now_microseconds(), "is debugging", 0);
+		coder->compiles++;
+		if (coder->compiles == simulation->params.number_of_compiles_required)
+			simulation->finished_count++;
+		if (simulation->finished_count == simulation->params.number_of_coders)
+			simulation->stop = 1;
+	}
+	pthread_mutex_unlock(&simulation->simulation_mutex);
+}
+
+/*
 ** 期限を過ぎていそうなコーダーについてモニターが呼ぶ。期限は
 ** simulation_mutex の区間の中でもう一度確かめる。その間にコーダーが
 ** "is compiling" を出して新しいコンパイル開始時刻を記録している

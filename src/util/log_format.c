@@ -27,8 +27,7 @@ static int	put_number(char *buffer, long long number)
 
 /*
 ** このコーダーの絶対時刻 timestamp(マイクロ秒)のログ1行
-** "timestamp_in_ms X message
-" を buffer に組み立てる。buffer には
+** "timestamp_in_ms X message\n" を buffer に組み立てる。buffer には
 ** LOG_LINE_MAX バイトの余裕が必要。ここでは出力しない。行の長さを返す。
 */
 int	log_format_line(char *buffer, t_coder *coder, long long timestamp,

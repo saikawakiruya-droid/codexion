@@ -135,9 +135,15 @@ An independent test suite of C programs lives in `test/` (see
   `has taken a dongle` lines and its `is compiling` line (same timestamp)
   are built in one buffer and written with a single `write(2)`.
 * **Monitor**: every 0.5 ms it reads, under each coder's state mutex, the
-  last compile start and the number of compiles; it reports a burnout when
-  `now - last_compile_start > time_to_burnout`, or stops the simulation when
-  everyone compiled enough, then wakes all coders.
+  last compile start; it reports a burnout when
+  `now - last_compile_start > time_to_burnout`. Once the simulation has
+  stopped (burnout or everyone done), it wakes all coders.
+* **End of the compiles**: a coder that finishes a compile prints
+  `is debugging` and counts its compile in the same `simulation_mutex`
+  section. The coder whose compile completes the required count for everyone
+  sets `stop` there, before putting its dongles back, so a neighbour woken by
+  that release sees `stop` and prints nothing: the last line is that
+  `is debugging`.
 
 ## Blocking cases handled
 
@@ -227,9 +233,9 @@ line.
 | Primitive | Protects / used for |
 | --- | --- |
 | `pthread_mutex_t` per dongle | `held`, `available_at` and the request heap of that dongle |
-| `pthread_mutex_t` per coder (`state_mutex`) | `last_start` and `compiles`, shared with the monitor |
+| `pthread_mutex_t` per coder (`state_mutex`) | `last_start`, shared with the monitor |
 | custom event per coder (`pthread_mutex_t` + `pthread_cond_t` + flag) | waking a waiting or sleeping coder (neighbour change, cooldown end, stop) |
-| `simulation_mutex` + `gate` (`pthread_cond_t`) | `stop` flag, output, start gate (`started`) |
+| `simulation_mutex` + `gate` (`pthread_cond_t`) | `stop` flag, output, start gate (`started`), `compiles` and `finished_count` |
 | `sequence_mutex` | the global arrival counter (request arrival numbers) |
 
 * **Coder <-> coder (dongles)**: a coder checks and takes its dongles only
@@ -242,8 +248,8 @@ line.
   notification sent between the coder's decision and its sleep is therefore
   not lost (the flag stays set), and spurious wake-ups only cause another
   check.
-* **Coder <-> monitor**: the coder writes `last_start` and `compiles` under
-  its `state_mutex`; the monitor reads both under the same mutex, so it never
+* **Coder <-> monitor**: the coder writes `last_start` under
+  its `state_mutex`; the monitor reads it under the same mutex, so it never
   sees a half-updated value. The monitor stops the simulation by setting
   `stop` under `simulation_mutex` (in the critical section that prints
   `burned out`), then notifies every coder's event. Coders check `stop`
