@@ -1,9 +1,5 @@
 #include "internal.h"
 
-/*
-** コーダーが1人だとドングルも1本しかない。コーダーはそれを取るが、
-** 2本目は決して取れないので、burnout するまで待つ。
-*/
 static void	*lone_coder(t_coder *coder)
 {
 	t_dongle	*dongle;

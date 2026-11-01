@@ -1,13 +1,5 @@
 #include "internal.h"
 
-/*
-** simulation_mutex を持った状態で呼ぶ。timestamp = now_microseconds() は
-** 臨界区間の中で読むので、出力する時刻が戻ることはない。
-** "has taken a dongle" を `takes` 行と、そのあとに message を、このコーダー
-** とこの時刻で1つのローカルバッファに組み立て、バッファなしの write() 1回で
-** 出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても
-** simulation_mutex を持つ時間が短く済む。
-*/
 static void	write_lines(t_coder *coder, long long timestamp,
 	const char *message, int takes)
 {
@@ -34,14 +26,6 @@ void	log_state(t_coder *coder, const char *message)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
-/*
-** 期限を過ぎていそうなコーダーについてモニターが呼ぶ。期限は
-** simulation_mutex の区間の中でもう一度確かめる。その間にコーダーが
-** "is compiling" を出して新しいコンパイル開始時刻を記録している
-** かもしれないため(log_take を参照)。まだ過ぎていれば、停止と burnout の
-** 出力を不可分に行う。他のログ行はすべて同じ mutex の下で `stop` を
-** 確かめるので、これが必ず最終行になる。burnout したら 1 を返す。
-*/
 int	log_burnout(t_coder *coder)
 {
 	t_simulation	*simulation;
@@ -67,12 +51,6 @@ int	log_burnout(t_coder *coder)
 	return (burned);
 }
 
-/*
-** コーダーが2本を持った: "has taken a dongle" 2行と "is compiling" を、
-** 同じ時刻・1回の write() で出す。その時刻は同じ臨界区間で
-** コンパイル開始時刻(last_start。モニターが読み、edf の期限に使う)
-** としても記録する。その時刻を返す。
-*/
 long long	log_take(t_coder *coder)
 {
 	t_simulation	*simulation;

@@ -10,10 +10,6 @@ int	heap_push(t_heap *heap, t_request request)
 	return (0);
 }
 
-/*
-** コーダー `id` の要求を、ヒープのどこにあっても削除する。最後の要素を
-** その位置に移し、上下の両方向にヒープの性質を直す。
-*/
 void	heap_remove(t_heap *heap, int id)
 {
 	int	i;

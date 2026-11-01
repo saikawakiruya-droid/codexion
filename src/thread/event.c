@@ -8,11 +8,6 @@ void	event_notify(t_event *event)
 	pthread_mutex_unlock(&event->mutex);
 }
 
-/*
-** イベントが通知されるか、絶対時刻 `until`(マイクロ秒、gettimeofday の時計)
-** になるまで待つ。until < 0 は無期限。
-** フラグを消費する方式なので、待ち始める前に送られた通知も失われない。
-*/
 void	event_wait(t_event *event, long long until)
 {
 	struct timespec	deadline;
@@ -36,7 +31,6 @@ void	event_wait(t_event *event, long long until)
 	pthread_mutex_unlock(&event->mutex);
 }
 
-/* 中断できる sleep: シミュレーションが止まると早めに戻る。 */
 void	sleep_until(t_coder *coder, long long until)
 {
 	while (!simulation_stopped(coder->simulation)

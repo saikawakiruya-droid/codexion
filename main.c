@@ -6,7 +6,6 @@ static int	fail(const char *message)
 	return (1);
 }
 
-/* 不正だった値を1行で示す。空の値は "" と表示する。 */
 static int	bad_value(const char *value)
 {
 	if (!value[0])

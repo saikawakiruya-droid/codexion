@@ -1,13 +1,5 @@
 #include "internal.h"
 
-/*
-** 調停。コーダーの両ドングルの mutex を持った状態で呼ぶ。
-** ドングルは、ヒープの先頭の要求に、机の上にあって
-** クールダウンが明けているときだけ渡す。コーダーは2本を同時に取るので、
-** 両方の行列で先頭である必要がある。
-** 今すぐ両方取れるなら 0、通知を待つなら -1、それ以外は
-** もう一度確かめる絶対時刻(ドングルのクールダウンの終わり)を返す。
-*/
 static long long	check_take(t_coder *coder, long long now)
 {
 	t_dongle	*left;
@@ -29,10 +21,6 @@ static long long	check_take(t_coder *coder, long long now)
 	return (0);
 }
 
-/*
-** 2本を同時に取り(保持と待機をしない)、両方の行列から要求を取り下げる。
-** コンパイル開始時刻は、"is compiling" を出すときに log_take() が記録する。
-*/
 static void	take_dongles(t_coder *coder)
 {
 	coder_dequeue(coder);
@@ -40,12 +28,6 @@ static void	take_dongles(t_coder *coder)
 	coder->simulation->dongles[coder->right].held = 1;
 }
 
-/*
-** 両ドングルの mutex を持って1回判定する。
-** 2本取れたら 1、シミュレーションが止まったら 0(要求は取り下げる)、
-** 待つ必要があれば 2 を返す。そのとき *wake にいつまで待つかを入れる
-** (-1 は通知が来るまで)。
-*/
 static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 {
 	int	result;
@@ -71,11 +53,6 @@ static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 	return (result);
 }
 
-/*
-** 要求を出し(開始時の要求がまだ行列にあれば出さない)、ドングルが
-** 渡してくれるまで待つ。2本持てたら 1、シミュレーションが止まったら 0 を
-** 返す。取得で両隣の行列の先頭が変わるので、両隣に通知する。
-*/
 int	coder_acquire(t_coder *coder)
 {
 	int			dongle_ids[2];

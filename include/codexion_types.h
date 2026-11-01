@@ -3,7 +3,6 @@
 
 # include <pthread.h>
 
-/* スケジューラの引数。優先度関数の表の添字にもなる。 */
 typedef enum e_scheduler
 {
 	SCHEDULER_FIFO,
@@ -11,12 +10,6 @@ typedef enum e_scheduler
 	SCHEDULER_COUNT
 }	t_scheduler;
 
-/*
-** ドングルの行列で待つ要求。(key, sequence, id) が小さいほど先に処理する。
-** key: 期限(edf)または到着番号(fifo)。
-** sequence: 到着番号。要求を出したときに取る全体の通し番号で一意なので、
-** key が同じなら到着順になる。id: コーダーの番号。
-*/
 typedef struct s_request
 {
 	long long	key;
@@ -24,7 +17,6 @@ typedef struct s_request
 	int			id;
 }	t_request;
 
-/* 要求の二分ヒープ(最小が先頭。自作の優先度付きキュー)。 */
 typedef struct s_heap
 {
 	t_request	*data;
@@ -40,7 +32,6 @@ typedef struct s_dongle
 	t_heap			queue;
 }	t_dongle;
 
-/* 1回きりの「イベント」: mutex で守るフラグと条件変数の組。 */
 typedef struct s_event
 {
 	pthread_mutex_t	mutex;
@@ -63,10 +54,6 @@ typedef struct s_params
 struct				s_simulation;
 struct				s_coder;
 
-/*
-** コーダーの新しい要求の優先度(小さいほど先)。sequence は
-** その要求の到着番号。スケジューラごとに1つの関数がある。
-*/
 typedef long long	(*t_priority_function)(struct s_coder *, long long);
 
 typedef struct s_coder

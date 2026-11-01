@@ -1,9 +1,5 @@
 #include "internal.h"
 
-/*
-** コーダーが burnout していれば 1 を返す(シミュレーションも止める)。
-** まだ必要な回数コンパイルしていなければ *done を 0 にする。
-*/
 static int	check_coder(t_simulation *simulation, t_coder *coder, int *done)
 {
 	long long	last;

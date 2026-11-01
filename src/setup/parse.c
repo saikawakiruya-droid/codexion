@@ -1,10 +1,5 @@
 #include "internal.h"
 
-/*
-** 先頭の '+' は省略可。そのあとに空でない10進の数字が続き、値が int に
-** 収まるものだけ受け付ける。'-'、空白、小数点、2つ目の符号、その他の文字は
-** 拒否する。
-*/
 static int	parse_unsigned_int(const char *text, int *out)
 {
 	long long	value;
@@ -27,7 +22,6 @@ static int	parse_unsigned_int(const char *text, int *out)
 	return (0);
 }
 
-/* スケジューラの名前。t_scheduler を添字にする。 */
 static int	parse_scheduler(const char *text, t_scheduler *out)
 {
 	const char	*names[SCHEDULER_COUNT];
@@ -48,11 +42,6 @@ static int	parse_scheduler(const char *text, t_scheduler *out)
 	return (1);
 }
 
-/*
-** 引数がすべて正しければ 0、個数が違えば -1、それ以外は最初の不正な値の
-** argv での位置を返す(number_of_coders は 1 以上、他の数値は 0 以上、
-** スケジューラは fifo か edf)。
-*/
 int	parse_arguments(int argc, char **argv, t_params *params)
 {
 	int	*fields[7];

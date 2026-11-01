@@ -8,14 +8,6 @@ void	wait_gate(t_simulation *simulation)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
-/*
-** 全スレッドを先に作ってから一斉に動かすので、全員が同じ時刻から始まる。
-** 全員が時刻 0 にドングルを要求する。この開始時の要求は、誰も動く前に
-** ここで「奇数番号が先、次に番号順」で入れる。key はすべて同じ
-** (edf: 同じ期限)なので、この投入順が到着順になり、最初の調停を
-** 決まった形で決める。number_of_compiles_required == 0 のときは、全員が
-** すでに「0回以上」コンパイル済みなので、その場で終了する。
-*/
 static void	open_gate(t_simulation *simulation)
 {
 	t_coder	*coder;
