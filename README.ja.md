@@ -85,12 +85,6 @@ burnout の報告が使うのと同じ mutex を持ったまま行うので、�
 起こしうる。大人数で評価するときは、出力を端末、パイプ(`| cat`)、ローカルの
 ファイルシステム上のファイル、または `/dev/null` に送ること。
 
-### テスト
-
-C のテストプログラムによる独立したテストスイートが `test/` にある(`test/README.ja.md` 参照):
-`make -C test`(引数・挙動・liveness)、`make -C test sanitize`
-(AddressSanitizer/LeakSanitizer/UBSan と ThreadSanitizer ビルド)。
-
 ## 設計の概要
 
 * **スレッド**: コーダーごとに1スレッド、監視スレッド1つ、そしてそれらを生成し、

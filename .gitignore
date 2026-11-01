@@ -1,7 +1,6 @@
 # build artifacts
 *.o
 /codexion
-/test/test_parse_args
 
 # subject PDF (not redistributed)
 *.pdf
@@ -9,6 +8,5 @@
 # scratch drafts (cc_space rule)
 _tmp/
 
-# object files and test builds
+# object files
 obj/
-test/build/

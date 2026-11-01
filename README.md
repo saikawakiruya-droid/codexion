@@ -92,13 +92,6 @@ cause burnouts, and late `burned out` lines. When evaluating large numbers
 of coders, send the output to a terminal, a pipe (`| cat`), a file on a
 local file system, or `/dev/null`.
 
-### Tests
-
-An independent test suite of C programs lives in `test/` (see
-`test/README.md`):
-`make -C test` (arguments, behaviour, liveness) and `make -C test sanitize`
-(AddressSanitizer/LeakSanitizer/UBSan and ThreadSanitizer builds).
-
 ## Design overview
 
 * **Threads**: one thread per coder, one monitor thread, and the main thread
