@@ -7,3 +7,9 @@
   未使用は `clock_gettime`・`printf`・`strlen`・`atoi`(理由つき)。
 - 記録: `docs/research/2026-11-01_allowed-functions-usage.md`
 - 決定事項・未決事項: なし
+
+## コード読解ガイド
+- 依頼: 「コードを理解するためのmd作っておいて」
+- 全ソースを読み、`docs/code_reading_guide.md` を作成(読む順番、全体の流れ、データ構造、調停・ヒープ・FIFO/EDF・event・stop・ログ、
+  mutex の一覧とロックの順番、よくある疑問)。
+- 気づいた点: `src/util/log_format.c` のコメントで `\n` が実際の改行になっている(動作に影響なし、未修正)。
