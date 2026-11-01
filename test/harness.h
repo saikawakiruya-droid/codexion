@@ -1,0 +1,73 @@
+/*
+** Shared helpers of the codexion test programs (not part of the project,
+** not subject to the 42 Norm or to the function whitelist).
+*/
+#ifndef HARNESS_H
+# define HARNESS_H
+
+# include <stddef.h>
+
+/* Result of one run of a program. */
+typedef struct s_run
+{
+	char	*out;		/* everything written on stdout, NUL-terminated */
+	size_t	out_len;
+	char	*err;		/* everything written on stderr, NUL-terminated */
+	size_t	err_len;
+	int		status;		/* exit code, 128 + signal, or -1 on error */
+	int		timed_out;	/* killed by the timeout */
+}	t_run;
+
+/* Expected outcome of a simulation run. */
+# define EXPECT_ANY 0
+# define EXPECT_DONE 1
+# define EXPECT_BURNOUT 2
+
+/* The 8 program arguments, parsed as numbers where possible. */
+typedef struct s_case
+{
+	int		n;
+	int		ttb;
+	int		tc;
+	int		td;
+	int		tr;
+	int		req;
+	int		cd;
+	int		edf;
+}	t_case;
+
+/*
+** Run `bin` with the arguments `args` (NULL-terminated, without argv[0]).
+** stdout and stderr are captured in temporary files (tmpfile(), i.e. /tmp),
+** never in pipes, so the program is never slowed down by the reader.
+** The child is killed after `timeout_s` seconds. Returns 0 if the program
+** could be run (whatever its exit status), -1 otherwise.
+*/
+int		run_prog(const char *bin, char **args, int timeout_s, t_run *r);
+void	run_free(t_run *r);
+
+/*
+** Split `line` in place on spaces into at most max - 1 words; argv is
+** NULL-terminated. Returns the number of words.
+*/
+int		split_words(char *line, char **argv, int max);
+
+/* Fill c from the 8 words of a valid argument list. */
+void	case_from_args(char **args, t_case *c);
+
+/*
+** Validate one codexion log against the rules of the subject (see
+** check_log.c). Returns 0 if valid; otherwise writes the reason in why
+** (size why_sz). On success why receives a short summary.
+*/
+int		check_log(const char *log, const t_case *c, int expect,
+			char *why, size_t why_sz);
+
+/*
+** Check the scheduler order of a log of a run with n <= 3 coders (every
+** pair of coders shares a dongle). Same return convention as check_log.
+*/
+int		check_order(const char *log, const t_case *c, char *why,
+			size_t why_sz);
+
+#endif

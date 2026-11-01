@@ -1,24 +1,36 @@
 #include "codexion.h"
 
-static void	print_usage(const char *prog)
+static int	fail(const char *message)
 {
-	fprintf(stderr, "ERROR - Usage: %s\n", prog);
-	fprintf(stderr, "  number_of_coders time_to_burnout time_to_compile\n");
-	fprintf(stderr, "  time_to_debug time_to_refactor\n");
-	fprintf(stderr, "  number_of_compiles_required dongle_cooldown\n");
-	fprintf(stderr, "  scheduler\n");
+	fprintf(stderr, ERROR_FORMAT, message);
+	return (1);
+}
+
+/* 不正だった値を1行で示す。空の値は "" と表示する。 */
+static int	bad_value(const char *value)
+{
+	if (!value[0])
+		value = EMPTY_VALUE;
+	fprintf(stderr, ERROR_INVALID_VALUE_FORMAT, value);
+	return (1);
 }
 
 int	main(int argc, char **argv)
 {
-	t_config	config;
+	t_simulation	simulation;
+	int				status;
 
-	if (argc != ARGC_EXPECTED)
-	{
-		print_usage(argv[0]);
-		return (1);
-	}
-	if (!parse_args(argv, &config))
-		return (1);
+	memset(&simulation, 0, sizeof(simulation));
+	status = parse_arguments(argc, argv, &simulation.params);
+	if (status < 0)
+		return (fail(ERROR_USAGE));
+	if (status > 0)
+		return (bad_value(argv[status]));
+	if (simulation_initialize(&simulation))
+		return (fail(ERROR_INITIALIZATION));
+	status = simulation_run(&simulation);
+	simulation_destroy(&simulation);
+	if (status)
+		return (fail(ERROR_THREAD_CREATION));
 	return (0);
 }
