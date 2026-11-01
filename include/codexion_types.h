@@ -52,9 +52,6 @@ typedef struct s_params
 }	t_params;
 
 struct				s_simulation;
-struct				s_coder;
-
-typedef long long	(*t_priority_function)(struct s_coder *, long long);
 
 typedef struct s_coder
 {
@@ -69,6 +66,8 @@ typedef struct s_coder
 	pthread_t			thread;
 	struct s_simulation	*simulation;
 }	t_coder;
+
+typedef long long	(*t_priority_function)(t_coder *, long long);
 
 typedef struct s_simulation
 {

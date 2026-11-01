@@ -8,6 +8,23 @@ void	wait_gate(t_simulation *simulation)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
+int	simulation_stopped(t_simulation *simulation)
+{
+	int	stop;
+
+	pthread_mutex_lock(&simulation->simulation_mutex);
+	stop = simulation->stop;
+	pthread_mutex_unlock(&simulation->simulation_mutex);
+	return (stop);
+}
+
+void	simulation_set_stop(t_simulation *simulation)
+{
+	pthread_mutex_lock(&simulation->simulation_mutex);
+	simulation->stop = 1;
+	pthread_mutex_unlock(&simulation->simulation_mutex);
+}
+
 static void	open_gate(t_simulation *simulation)
 {
 	t_coder	*coder;
@@ -64,21 +81,4 @@ int	simulation_run(t_simulation *simulation)
 	while (i-- > 0)
 		pthread_join(coders[i].thread, NULL);
 	return (failed);
-}
-
-int	simulation_stopped(t_simulation *simulation)
-{
-	int	stop;
-
-	pthread_mutex_lock(&simulation->simulation_mutex);
-	stop = simulation->stop;
-	pthread_mutex_unlock(&simulation->simulation_mutex);
-	return (stop);
-}
-
-void	simulation_set_stop(t_simulation *simulation)
-{
-	pthread_mutex_lock(&simulation->simulation_mutex);
-	simulation->stop = 1;
-	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
