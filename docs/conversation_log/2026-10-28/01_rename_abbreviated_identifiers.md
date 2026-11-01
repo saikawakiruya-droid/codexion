@@ -50,3 +50,8 @@
 - 依頼: fail のメッセージをソース内に書きたくない(enum か define で渡す)→ `codexion.h` の define に。
   usage は複数の define の連結だと norminette の PREPROC_CONSTANT になったため、依頼(途中で改行して1つにまとめる)どおり
   行末の `\` で継続した1つの define にした。出力は1行のまま。決定は `docs/decisions.md` 2026-11-01(3件目)。
+- usage の行継続の意味を説明(norminette は通るが Norm の文書の「複数行マクロ禁止」に読める余地がある)。ユーザー判断で今の形のまま。
+- 依頼: 「マージ操作すすめて」(develop・main へのマージの許可)
+  - develop へマージ(4f148a2、衝突した文書は作業ブランチの版を採用)→ main へマージ(99af537)→ main でコメント削除(55c5b91)。
+  - 確認: プリプロセス後の一致、ビルド・norminette・全テスト合格。決定は `docs/decisions.md` 2026-11-01(4件目)。
+  - この記録のコミットは作業ブランチのみ(develop にはまだ入っていない)。リモートへの push はしていない。
