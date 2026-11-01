@@ -60,14 +60,8 @@ typedef struct s_params
 	t_scheduler	scheduler;
 }	t_params;
 
+/* t_coder と t_simulation は互いを指すので、片方だけ先に宣言する。 */
 struct				s_simulation;
-struct				s_coder;
-
-/*
-** コーダーの新しい要求の優先度(小さいほど先)。sequence は
-** その要求の到着番号。スケジューラごとに1つの関数がある。
-*/
-typedef long long	(*t_priority_function)(struct s_coder *, long long);
 
 typedef struct s_coder
 {
@@ -82,6 +76,12 @@ typedef struct s_coder
 	pthread_t			thread;
 	struct s_simulation	*simulation;
 }	t_coder;
+
+/*
+** コーダーの新しい要求の優先度(小さいほど先)。sequence は
+** その要求の到着番号。スケジューラごとに1つの関数がある。
+*/
+typedef long long	(*t_priority_function)(t_coder *, long long);
 
 typedef struct s_simulation
 {
