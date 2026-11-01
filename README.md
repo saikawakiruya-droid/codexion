@@ -75,6 +75,10 @@ Output: one line per state change, `timestamp_in_ms X <state>`, with states
   enough, no final message is printed.
 * With one coder there is one dongle: the coder takes it
   (`has taken a dongle`), can never get a second one, and burns out.
+  This case takes its own short path (`lone_coder` in
+  `src/thread/coder.c`): the coder's left and right dongle are the same
+  one, so the normal path would lock that dongle's mutex twice and hang,
+  and would otherwise treat the single dongle as a pair.
 
 ### Notes / limitations: output target
 
