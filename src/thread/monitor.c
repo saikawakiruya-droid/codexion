@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 /*
 ** Returns 1 if the coder burned out (and stops the simulation).

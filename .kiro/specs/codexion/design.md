@@ -21,7 +21,7 @@
 ## Boundary Commitments
 
 ### This Spec Owns
-- 引数の検証規則とエラー表示(`src/setup/parse.c`, `src/main.c`)。
+- 引数の検証規則とエラー表示(`src/setup/parse.c`, `main.c`)。
 - シミュレーションの全状態(`t_simulation`, `t_coder`, `t_dongle`, `t_heap`, `t_event`)と、そのロック規約。
 - ログの形式・直列化・停止との整合。
 - `Makefile`、`README.md` / `README.ja.md`、`test/` の独立テストスイート。
@@ -90,11 +90,12 @@ event mutex は末端(保持中に他のロックを取らない)
 
 ### Directory Structure
 ```
+main.c                  # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力(codexion.h だけを読み込む)
 include/
-├── codexion.h          # 定数・プロトタイプ(.c が読み込む唯一のヘッダ。標準ヘッダの読み込みと structs.h の読み込みもここに集約)
-└── structs.h           # 構造体の定義(t_request, t_heap, t_dongle, t_event, t_params, t_coder, t_simulation)
+├── codexion.h          # main.c が呼ぶ関数の宣言(parse_arguments, simulation_initialize/run/destroy)と codexion_types.h の読み込み
+├── codexion_types.h    # 型の定義(t_scheduler enum、t_priority_function、t_request, t_heap, t_dongle, t_event, t_params, t_coder, t_simulation)
+└── internal.h          # src/ の .c が読み込むヘッダ。標準ヘッダ・定数・それ以外の全プロトタイプ(codexion.h も読み込む)
 src/
-├── main.c              # 引数検証 → 初期化 → 実行 → 破棄、エラー1行の出力
 ├── setup/
 │   ├── parse.c         # 引数の検証(先頭 + 可・数字のみ、int 範囲、coders>=1、fifo|edf)
 │   └── init.c          # 確保と mutex/cond の初期化(all-or-nothing)、simulation_destroy
@@ -105,7 +106,8 @@ src/
 │   └── monitor.c       # モニタースレッド(burnout・全員達成の判定)
 ├── dongle/
 │   ├── heap.c          # 二分ヒープの比較・sift_up/down・先頭
-│   ├── heap_operations.c      # push、任意要素の削除
+│   ├── heap_operations.c # push、任意要素の削除
+│   ├── priority.c      # スケジューラごとの優先度関数(fifo: 到着番号、edf: 期限)と、enum で引く priority_function
 │   ├── dongle.c        # ドングル mutex の昇順ロック/解錠、両隣の通知
 │   ├── request.c       # 要求の優先度、両方の行列への登録・削除、解放(クールダウン)
 │   └── acquire.c       # 取得判定(check_take)と待機ループ(coder_acquire)
@@ -336,7 +338,7 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 
 ## Data Models
 
-### Types (`include/structs.h`)
+### Types (`include/codexion_types.h`)
 
 | 型 | フィールド | 保護 |
 |----|-----------|------|
@@ -344,14 +346,15 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 | `t_heap` | `data`, `size`, `capacity`(= 2) | 所属ドングルの mutex |
 | `t_dongle` | `mutex`, `held`, `available_at`(µs)、`queue` | `mutex` |
 | `t_event` | `mutex`, `condition`, `flag` | `mutex` |
-| (定数) | `SCHEDULER_FIFO`/`SCHEDULER_EDF`、`MONITOR_PERIOD_MICROSECONDS`(500)、`LOG_LINE_MAX`(96、1行のバッファ長) | — |
-| `t_params` | 8引数(`scheduler` は `SCHEDULER_FIFO`/`SCHEDULER_EDF`) | 初期化後は読み取りのみ |
+| (定数・enum) | `t_scheduler`(`SCHEDULER_FIFO`/`SCHEDULER_EDF`/`SCHEDULER_COUNT`)、`MONITOR_PERIOD_MICROSECONDS`(500)、`LOG_LINE_MAX`(96、1行のバッファ長) | — |
+| `t_params` | 8引数(`scheduler` は `t_scheduler`) | 初期化後は読み取りのみ |
 | `t_coder` | `index`, `left`, `right` | 初期化後は不変 |
 | | `queued` | 自分の両ドングルの mutex(登録・削除は両方のロック下) |
 | | `last_start` | 書き込みは `simulation_mutex` + `state_mutex` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mutex` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
 | | `compiles` | `state_mutex` |
 | | `event`, `thread`, `simulation` | — |
 | `t_simulation` | `stop`, `started` | `simulation_mutex` |
+| | `priority`(t_priority_function) | 初期化時に `priority_function(params.scheduler)` で設定し、以後は読み取りのみ |
 | | `start` | ゲートを開く前に書き、以後は読み取りのみ(ゲートで順序づけ) |
 | | `sequence` | `sequence_mutex` |
 | | `gate` | `simulation_mutex` と組の条件変数 |

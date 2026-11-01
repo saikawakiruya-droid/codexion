@@ -11,7 +11,7 @@
 - [x] 1.2 Makefile を作る(`obj/` への分割コンパイル、ヘッダと Makefile を依存に含める)
   - `make` を2回実行して2回目に何もビルドされない
   - _Requirements: 8.1, 8.2_
-- [x] 1.3 引数検証とエラー表示を実装する(`src/setup/parse.c`, `src/main.c`)
+- [x] 1.3 引数検証とエラー表示を実装する(`src/setup/parse.c`, `main.c`)
   - 数字だけの列(先頭の `+` 1つは可)・`int` 範囲・`number_of_coders >= 1`・scheduler 完全一致。個数違いは usage の1行、不正な値は `Error: invalid argument: <値>` の1行(空は `""`)。stdout なし、終了コード1
   - `test/test_args.c` が全件 pass
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8_
@@ -103,7 +103,7 @@
 - [ ] 7.10 `develop` へのマージ(ユーザーの許可を得てから)
 
 - [x] 8. 2026-10-22 の決定に実装を合わせる(`docs/decisions.md`「作り直し版をこれまでの決定に合わせる」)
-- [x] 8.1 不正な値のエラー表示と先頭 `+` の受理(`src/setup/parse.c`, `src/main.c`)
+- [x] 8.1 不正な値のエラー表示と先頭 `+` の受理(`src/setup/parse.c`, `main.c`)
   - 不正な値は stderr に `Error: invalid argument: <値>` の1行(引数の順で最初の不正な値、空は `""`)、終了コード1。個数違いは従来の usage の1行
   - `+5` → 5。`+` だけ・`+-5`・`++5` は不正
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 1.8_

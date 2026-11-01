@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 /*
 ** Arbitration, called with both dongle mutexes of the coder locked.

@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 static void	fill_one(t_simulation *simulation, int i)
 {
@@ -48,10 +48,12 @@ static int	initialize_one(t_simulation *simulation, int i)
 	return (1);
 }
 
+/* The simulation-wide primitives, and the priority function. */
 static int	initialize_global(t_simulation *simulation)
 {
 	int	ok;
 
+	simulation->priority = priority_function(simulation->params.scheduler);
 	ok = (pthread_mutex_init(&simulation->simulation_mutex, NULL) == 0);
 	ok += (ok == 1 && pthread_cond_init(&simulation->gate, NULL) == 0);
 	ok += (ok == 2

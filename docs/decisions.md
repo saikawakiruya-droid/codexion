@@ -438,3 +438,22 @@ Makefile の `HEADER` に `structs.h` を追加(テストの Makefile は `inclu
 
 **理由**: 型の定義とプロトタイプを分けて読みやすくする。
 **確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0、`make -C test` と `make -C test sanitize` がすべて合格。
+
+## 2026-11-01: main.c を直下に、ヘッダーを公開用と内部用に分け、スケジューラを enum + 関数ポインタにする
+
+**決定**(ユーザー指示、分け方とファイル名はユーザーが選択):
+1. `src/main.c` をプロジェクト直下の `main.c` に移す。Makefile の `SRCS` は `main.c` と `src/...` をパス付きで並べ、`obj/` に同じ構成で出力する。テストの Makefile も `$(ROOT)/main.c` を加える。
+2. ヘッダーを3つにする。
+   - `include/codexion.h`: main.c が呼ぶ関数(`parse_arguments`、`simulation_initialize`、`simulation_run`、`simulation_destroy`)の宣言だけ。`codexion_types.h` を読み込む。main.c はこれだけを読み込む。
+   - `include/codexion_types.h`(旧 `structs.h`): 型の定義。
+   - `include/internal.h`: `src/` の .c が読み込むヘッダー。標準ヘッダー・定数・それ以外の全プロトタイプ。`codexion.h` も読み込む。
+   2026-10-22 の「各 .c は `codexion.h` だけ」は、「main.c は `codexion.h`、src/ は `internal.h` だけ」に置き換わる。
+3. スケジューラを `t_scheduler` enum(`SCHEDULER_FIFO`、`SCHEDULER_EDF`、`SCHEDULER_COUNT`)にし、優先度の計算を関数ポインタ `t_priority_function` で扱う。
+   `src/dongle/priority.c` に `fifo_priority`(到着番号)と `edf_priority`(期限)を置き、`priority_function(scheduler)` が enum を添字にした配列から関数を返す。
+   初期化時に `simulation->priority` に入れ、`coder_enqueue` は `simulation->priority(coder, sequence)` を呼ぶだけ(if による分岐をなくした)。
+   引数解析も enum を添字にした名前の配列(`names[SCHEDULER_FIFO] = "fifo"`)で照合する。
+
+**理由**: main から見える入口と内部の実装を分ける。スケジューラの追加・切り替えを、分岐ではなく表で扱う。
+**検討した代替案**: 内部ヘッダーを src/ のフォルダごとに分ける / main が呼ぶ関数の本体を直下の codexion.c にまとめる。
+関数ポインタをグローバル変数の表に置く案は、42 の Norm(グローバル変数の制限)を避けて、関数内のローカル配列にした。
+**確認**: 警告なしでビルド、norminette は 42 ヘッダー無し以外のエラー 0(関数ポインタの typedef に合わせて前方宣言の桁を揃えた)、`make -C test` と `make -C test sanitize` がすべて合格。

@@ -1,7 +1,15 @@
-#ifndef STRUCTS_H
-# define STRUCTS_H
+#ifndef CODEXION_TYPES_H
+# define CODEXION_TYPES_H
 
 # include <pthread.h>
+
+/* The scheduler argument; also the index into the priority functions. */
+typedef enum e_scheduler
+{
+	SCHEDULER_FIFO,
+	SCHEDULER_EDF,
+	SCHEDULER_COUNT
+}	t_scheduler;
 
 /*
 ** A request waiting in a dongle queue. Lower (key, sequence, id) = served
@@ -42,17 +50,24 @@ typedef struct s_event
 
 typedef struct s_params
 {
-	int	number_of_coders;
-	int	time_to_burnout;
-	int	time_to_compile;
-	int	time_to_debug;
-	int	time_to_refactor;
-	int	number_of_compiles_required;
-	int	dongle_cooldown;
-	int	scheduler;
+	int			number_of_coders;
+	int			time_to_burnout;
+	int			time_to_compile;
+	int			time_to_debug;
+	int			time_to_refactor;
+	int			number_of_compiles_required;
+	int			dongle_cooldown;
+	t_scheduler	scheduler;
 }	t_params;
 
-struct	s_simulation;
+struct				s_simulation;
+struct				s_coder;
+
+/*
+** Priority of a new request of the coder (smaller = served first); sequence
+** is the arrival number of the request. One function per scheduler.
+*/
+typedef long long	(*t_priority_function)(struct s_coder *, long long);
 
 typedef struct s_coder
 {
@@ -70,19 +85,20 @@ typedef struct s_coder
 
 typedef struct s_simulation
 {
-	t_params		params;
-	long long		start;
-	int				stop;
-	int				started;
-	long long		sequence;
-	pthread_mutex_t	simulation_mutex;
-	pthread_cond_t	gate;
-	pthread_mutex_t	sequence_mutex;
-	t_dongle		*dongles;
-	t_request		*request_pool;
-	t_coder			*coders;
-	pthread_t		monitor;
-	int				initialized_count;
+	t_params			params;
+	t_priority_function	priority;
+	long long			start;
+	int					stop;
+	int					started;
+	long long			sequence;
+	pthread_mutex_t		simulation_mutex;
+	pthread_cond_t		gate;
+	pthread_mutex_t		sequence_mutex;
+	t_dongle			*dongles;
+	t_request			*request_pool;
+	t_coder				*coders;
+	pthread_t			monitor;
+	int					initialized_count;
 }	t_simulation;
 
 #endif

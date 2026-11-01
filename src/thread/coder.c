@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 /*
 ** With a single coder there is a single dongle on the table: the coder

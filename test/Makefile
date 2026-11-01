@@ -12,7 +12,7 @@
 ROOT		= ..
 BIN			= $(ROOT)/codexion
 BUILD		= build
-SRCS		= $(wildcard $(ROOT)/src/*.c $(ROOT)/src/*/*.c)
+SRCS		= $(ROOT)/main.c $(wildcard $(ROOT)/src/*/*.c)
 HDRS		= $(wildcard $(ROOT)/include/*.h)
 SANFLAGS	= -Wall -Wextra -Werror -pthread -g -I$(ROOT)/include
 TCFLAGS		= -Wall -Wextra -Werror -std=gnu11 -O1

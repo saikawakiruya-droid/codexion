@@ -4,25 +4,25 @@ CC			= cc
 CFLAGS		= -Wall -Wextra -Werror -pthread
 INCLUDES	= -Iinclude
 
-SRC_DIR		= src
 OBJ_DIR		= obj
-HEADER		= include/codexion.h include/structs.h
+HEADERS		= include/codexion.h include/codexion_types.h include/internal.h
 
 SRCS		= main.c \
-			  setup/parse.c \
-			  setup/init.c \
-			  thread/run.c \
-			  thread/event.c \
-			  thread/coder.c \
-			  thread/monitor.c \
-			  util/time.c \
-			  util/log.c \
-			  util/log_format.c \
-			  dongle/heap.c \
-			  dongle/heap_operations.c \
-			  dongle/dongle.c \
-			  dongle/request.c \
-			  dongle/acquire.c
+			  src/setup/parse.c \
+			  src/setup/init.c \
+			  src/thread/run.c \
+			  src/thread/event.c \
+			  src/thread/coder.c \
+			  src/thread/monitor.c \
+			  src/util/time.c \
+			  src/util/log.c \
+			  src/util/log_format.c \
+			  src/dongle/heap.c \
+			  src/dongle/heap_operations.c \
+			  src/dongle/priority.c \
+			  src/dongle/dongle.c \
+			  src/dongle/request.c \
+			  src/dongle/acquire.c
 
 OBJS		= $(addprefix $(OBJ_DIR)/, $(SRCS:.c=.o))
 
@@ -31,7 +31,7 @@ all: $(NAME)
 $(NAME): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o $(NAME)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HEADER) Makefile
+$(OBJ_DIR)/%.o: %.c $(HEADERS) Makefile
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
 

@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 /* The coder's own two dongles, in ascending (= locking) order. */
 void	pair_dongle_ids(t_coder *coder, int *dongle_ids)
@@ -32,8 +32,8 @@ static long long	next_sequence(t_simulation *simulation)
 ** Put one request for this coder in the queue of each of its dongles
 ** (no-op if its request is already queued, e.g. the initial request that
 ** is posted for every coder before the simulation starts).
-** Priority: edf: the burnout deadline last_compile_start + time_to_burnout;
-** fifo: the arrival number. Equal keys go by arrival (see heap.c).
+** The priority comes from the scheduler's function (see priority.c).
+** Equal keys go by arrival (see heap.c).
 */
 void	coder_enqueue(t_coder *coder)
 {
@@ -48,10 +48,7 @@ void	coder_enqueue(t_coder *coder)
 	lock_dongles(simulation, dongle_ids, 2);
 	coder->queued = 1;
 	request.sequence = next_sequence(simulation);
-	request.key = request.sequence;
-	if (simulation->params.scheduler == SCHEDULER_EDF)
-		request.key = coder->last_start
-			+ (long long)simulation->params.time_to_burnout * 1000LL;
+	request.key = simulation->priority(coder, request.sequence);
 	request.id = coder->index;
 	heap_push(&simulation->dongles[coder->left].queue, request);
 	heap_push(&simulation->dongles[coder->right].queue, request);

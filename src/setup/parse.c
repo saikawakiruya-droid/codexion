@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 /*
 ** Accept an optional leading '+' followed by a non-empty string of decimal
@@ -27,15 +27,25 @@ static int	parse_unsigned_int(const char *text, int *out)
 	return (0);
 }
 
-static int	parse_scheduler(const char *text, int *out)
+/* The scheduler names, indexed by t_scheduler. */
+static int	parse_scheduler(const char *text, t_scheduler *out)
 {
-	if (strcmp(text, "fifo") == 0)
-		*out = SCHEDULER_FIFO;
-	else if (strcmp(text, "edf") == 0)
-		*out = SCHEDULER_EDF;
-	else
-		return (1);
-	return (0);
+	const char	*names[SCHEDULER_COUNT];
+	int			i;
+
+	names[SCHEDULER_FIFO] = "fifo";
+	names[SCHEDULER_EDF] = "edf";
+	i = 0;
+	while (i < SCHEDULER_COUNT)
+	{
+		if (strcmp(text, names[i]) == 0)
+		{
+			*out = (t_scheduler)i;
+			return (0);
+		}
+		i++;
+	}
+	return (1);
 }
 
 /*

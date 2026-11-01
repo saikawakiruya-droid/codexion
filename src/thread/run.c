@@ -1,4 +1,4 @@
-#include "codexion.h"
+#include "internal.h"
 
 void	wait_gate(t_simulation *simulation)
 {
