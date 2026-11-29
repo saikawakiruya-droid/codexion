@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by &lt;login&gt;.*
+*This project has been created as part of the 42 curriculum by naarai.*
 
 (本ファイルは `README.md` の日本語訳です。課題の提出物としての README は英語版 `README.md` です。)
 
