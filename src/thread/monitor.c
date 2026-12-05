@@ -1,10 +1,10 @@
 #include "internal.h"
 
 /*
-** コーダーが burnout していれば 1 を返す(シミュレーションも止める)。
+** コーダーが burnout していれば true を返す(シミュレーションも止める)。
 ** 全員の達成はコーダー自身が判定する(log_debugging)ので、ここでは見ない。
 */
-static int	check_coder(t_simulation *simulation, t_coder *coder)
+static bool	check_coder(t_simulation *simulation, t_coder *coder)
 {
 	long long	last;
 	long long	now;
