@@ -61,8 +61,8 @@ make re         # 再ビルド
     `dongle_cooldown` = 0: その段階は時間がかからない;
   * `number_of_compiles_required` = 0: 全員がすでに「0回以上」compile している
     ので、出力なしで即座に終了する。
-* 不正な値: stderr に1行 `Error: invalid argument: <値>`(引数の順で最初の
-  不正な値。空の引数は `""` と表示)、stdout には何も出さず、終了コード 1。
+* 不正な値: stderr に1行 `Error: invalid argument <番号>: <値>`(引数の順で最初の
+  不正な値と、その1始まりの位置。空の引数は `""` と表示)、stdout には何も出さず、終了コード 1。
 * 引数の個数違い: stderr に1行 `Error: invalid arguments (usage: ...)`、
   stdout には何も出さず、終了コード 1。
 * シミュレーションが実行された場合の終了コードは、burnout で終わっても全員が

@@ -64,17 +64,17 @@ void	log_debugging(t_coder *coder)
 ** "is compiling" を出して新しいコンパイル開始時刻を記録している
 ** かもしれないため(log_take を参照)。まだ過ぎていれば、停止と burnout の
 ** 出力を不可分に行う。他のログ行はすべて同じ mutex の下で `stop` を
-** 確かめるので、これが必ず最終行になる。burnout したら 1 を返す。
+** 確かめるので、これが必ず最終行になる。burnout したら true を返す。
 */
-int	log_burnout(t_coder *coder)
+bool	log_burnout(t_coder *coder)
 {
 	t_simulation	*simulation;
 	long long		last;
 	long long		now;
-	int				burned;
+	bool			burned;
 
 	simulation = coder->simulation;
-	burned = 0;
+	burned = false;
 	pthread_mutex_lock(&simulation->simulation_mutex);
 	pthread_mutex_lock(&coder->state_mutex);
 	last = coder->last_start;
@@ -85,7 +85,7 @@ int	log_burnout(t_coder *coder)
 	{
 		simulation->stop = 1;
 		write_lines(coder, now, "burned out", 0);
-		burned = 1;
+		burned = true;
 	}
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 	return (burned);

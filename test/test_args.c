@@ -2,9 +2,9 @@
 ** Argument validation.
 **   - wrong number of arguments: usage message, one stderr line, no stdout,
 **     exit status 1
-**   - invalid value: exactly "Error: invalid argument: <value>\n" on stderr
-**     (the first invalid value in argument order; an empty string is shown
-**     as ""), no stdout, exit status 1
+**   - invalid value: exactly "Error: invalid argument <position>: <value>\n"
+**     on stderr (the first invalid value in argument order and its 1-based
+**     position; an empty string is shown as ""), no stdout, exit status 1
 **   - valid edge values (zeros, INT_MAX, leading zeros, leading '+') are
 **     accepted
 ** usage: test_args <codexion binary>
@@ -49,8 +49,9 @@ static void	run(const char *bin, char **a, t_run *r)
 	}
 }
 
-/* bad == NULL: wrong argument count (usage line). */
-static void	expect_reject(const char *bin, char **a, const char *bad)
+/* bad == NULL: wrong argument count (usage line). Otherwise pos is the
+** 1-based position of the first invalid value, bad is that value. */
+static void	expect_reject(const char *bin, char **a, int pos, const char *bad)
 {
 	t_run	r;
 	char	want[256];
@@ -61,7 +62,7 @@ static void	expect_reject(const char *bin, char **a, const char *bad)
 			&& r.err[r.err_len - 1] == '\n');
 	if (ok && bad)
 	{
-		snprintf(want, sizeof(want), "Error: invalid argument: %s\n",
+		snprintf(want, sizeof(want), "Error: invalid argument %d: %s\n", pos,
 			bad[0] ? bad : "\"\"");
 		ok = (strcmp(r.err, want) == 0);
 	}
@@ -94,13 +95,13 @@ static void	expect_accept(const char *bin, char **a, int quiet)
 	run_free(&r);
 }
 
-/* Replace argument i of a valid list by v and expect "invalid: v". */
+/* Replace argument i of a valid list by v and expect "invalid i+1: v". */
 static void	bad_at(const char *bin, int i, const char *v)
 {
 	char	*a[9] = {"4", "800", "200", "200", "200", "5", "0", "edf", NULL};
 
 	a[i] = (char *)v;
-	expect_reject(bin, a, v);
+	expect_reject(bin, a, i + 1, v);
 }
 
 int	main(int argc, char **argv)
@@ -116,11 +117,11 @@ int	main(int argc, char **argv)
 		return (fprintf(stderr, "usage: %s <codexion>\n", argv[0]), 2);
 	bin = argv[1];
 	/* wrong number of arguments */
-	expect_reject(bin, (char *[]){NULL}, NULL);
+	expect_reject(bin, (char *[]){NULL}, 0, NULL);
 	expect_reject(bin, (char *[]){"4", "800", "200", "200", "200", "5", "0",
-		NULL}, NULL);
+		NULL}, 0, NULL);
 	expect_reject(bin, (char *[]){"4", "800", "200", "200", "200", "5", "0",
-		"edf", "extra", NULL}, NULL);
+		"edf", "extra", NULL}, 0, NULL);
 	/* invalid numeric value, at every numeric position */
 	for (int i = 0; bad_num[i]; i++)
 		for (int pos = 0; pos < 7; pos++)
@@ -134,11 +135,14 @@ int	main(int argc, char **argv)
 		bad_at(bin, 7, bad_sched[i]);
 	/* several invalid values: the first one in argument order is shown */
 	expect_reject(bin, (char *[]){"4", "abc", "-1", "200", "200", "5", "0",
-		"rr", NULL}, "abc");
+		"rr", NULL}, 2, "abc");
 	expect_reject(bin, (char *[]){"0", "abc", "200", "200", "200", "5", "0",
-		"edf", NULL}, "0");
+		"edf", NULL}, 1, "0");
 	expect_reject(bin, (char *[]){"4", "800", "200", "200", "200", "5", "0",
-		"rr", NULL}, "rr");
+		"rr", NULL}, 8, "rr");
+	/* the same value twice: the position tells which one is shown */
+	expect_reject(bin, (char *[]){"4", "800", "x", "x", "200", "5", "0",
+		"edf", NULL}, 3, "x");
 	/* accepted edge values */
 	expect_accept(bin, (char *[]){"1", "800", "200", "200", "200", "5", "0",
 		"edf", NULL}, 0);

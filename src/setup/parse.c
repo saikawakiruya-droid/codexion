@@ -5,30 +5,30 @@
 ** 収まるものだけ受け付ける。'-'、空白、小数点、2つ目の符号、その他の文字は
 ** 拒否する。
 */
-static int	parse_unsigned_int(const char *text, int *out)
+static bool	parse_unsigned_int(const char *text, int *out)
 {
 	long long	value;
 	int			i;
 
 	i = (text[0] == '+');
 	if (!text[i])
-		return (1);
+		return (false);
 	value = 0;
 	while (text[i])
 	{
 		if (text[i] < '0' || text[i] > '9')
-			return (1);
+			return (false);
 		value = value * 10 + (text[i] - '0');
 		if (value > INT_MAX)
-			return (1);
+			return (false);
 		i++;
 	}
 	*out = (int)value;
-	return (0);
+	return (true);
 }
 
 /* スケジューラの名前。t_scheduler を添字にする。 */
-static int	parse_scheduler(const char *text, t_scheduler *out)
+static bool	parse_scheduler(const char *text, t_scheduler *out)
 {
 	const char	*names[SCHEDULER_COUNT];
 	int			i;
@@ -41,11 +41,11 @@ static int	parse_scheduler(const char *text, t_scheduler *out)
 		if (strcmp(text, names[i]) == 0)
 		{
 			*out = (t_scheduler)i;
-			return (0);
+			return (true);
 		}
 		i++;
 	}
-	return (1);
+	return (false);
 }
 
 /*
@@ -70,12 +70,12 @@ int	parse_arguments(int argc, char **argv, t_params *params)
 	i = 0;
 	while (i < 7)
 	{
-		if (parse_unsigned_int(argv[i + 1], fields[i])
+		if (!parse_unsigned_int(argv[i + 1], fields[i])
 			|| params->number_of_coders < 1)
 			return (i + 1);
 		i++;
 	}
-	if (parse_scheduler(argv[8], &params->scheduler))
+	if (!parse_scheduler(argv[8], &params->scheduler))
 		return (8);
 	return (0);
 }

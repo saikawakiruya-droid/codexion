@@ -4,6 +4,7 @@
 # include <errno.h>
 # include <limits.h>
 # include <pthread.h>
+# include <stdbool.h>
 # include <stdio.h>
 # include <stdlib.h>
 # include <string.h>
@@ -20,7 +21,7 @@
 
 /* thread/run.c */
 void				wait_gate(t_simulation *simulation);
-int					simulation_stopped(t_simulation *simulation);
+bool				simulation_stopped(t_simulation *simulation);
 void				simulation_set_stop(t_simulation *simulation);
 
 /* util/time.c */
@@ -37,7 +38,7 @@ void				wait_stop(t_coder *coder);
 /* util/log.c, util/log_format.c */
 void				log_state(t_coder *coder, const char *message);
 void				log_debugging(t_coder *coder);
-int					log_burnout(t_coder *coder);
+bool				log_burnout(t_coder *coder);
 long long			log_take(t_coder *coder);
 int					log_format_line(char *buffer, t_coder *coder,
 						long long timestamp, const char *message);
@@ -45,7 +46,7 @@ int					log_format_line(char *buffer, t_coder *coder,
 /* dongle/heap.c, dongle/heap_operations.c */
 void				heap_sift_up(t_heap *heap, int i);
 void				heap_sift_down(t_heap *heap, int i);
-int					heap_push(t_heap *heap, t_request request);
+bool				heap_push(t_heap *heap, t_request request);
 void				heap_remove(t_heap *heap, int id);
 int					heap_top_id(t_heap *heap);
 
@@ -63,7 +64,7 @@ void				notify_neighbours(t_coder *coder);
 void				pair_dongle_ids(t_coder *coder, int *dongle_ids);
 void				coder_enqueue(t_coder *coder);
 void				coder_dequeue(t_coder *coder);
-int					coder_acquire(t_coder *coder);
+bool				coder_acquire(t_coder *coder);
 void				coder_release(t_coder *coder);
 
 /* thread/coder.c */

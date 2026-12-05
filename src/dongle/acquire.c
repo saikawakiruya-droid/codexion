@@ -73,10 +73,10 @@ static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 
 /*
 ** 要求を出し(開始時の要求がまだ行列にあれば出さない)、ドングルが
-** 渡してくれるまで待つ。2本持てたら 1、シミュレーションが止まったら 0 を
+** 渡してくれるまで待つ。2本持てたら true、シミュレーションが止まったら false を
 ** 返す。取得で両隣の行列の先頭が変わるので、両隣に通知する。
 */
-int	coder_acquire(t_coder *coder)
+bool	coder_acquire(t_coder *coder)
 {
 	int			dongle_ids[2];
 	int			result;

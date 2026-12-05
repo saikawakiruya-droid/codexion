@@ -3,6 +3,9 @@
 
 # include <pthread.h>
 
+/* ドングル1本の行列に入る要求の数。欲しがるのは両隣の2人だけ。 */
+# define QUEUE_CAPACITY 2
+
 /* スケジューラの引数。優先度関数の表の添字にもなる。 */
 typedef enum e_scheduler
 {

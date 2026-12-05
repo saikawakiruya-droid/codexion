@@ -8,9 +8,9 @@ void	wait_gate(t_simulation *simulation)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
-int	simulation_stopped(t_simulation *simulation)
+bool	simulation_stopped(t_simulation *simulation)
 {
-	int	stop;
+	bool	stop;
 
 	pthread_mutex_lock(&simulation->simulation_mutex);
 	stop = simulation->stop;

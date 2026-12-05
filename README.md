@@ -62,9 +62,9 @@ Output: one line per state change, `timestamp_in_ms X <state>`, with states
     `dongle_cooldown` = 0: the phase takes no time;
   * `number_of_compiles_required` = 0: every coder has already compiled
     "at least 0 times", so the simulation ends at once without any output.
-* Invalid value: one line `Error: invalid argument: <value>` on stderr
-  (the first invalid value in argument order; an empty argument is shown
-  as `""`), nothing on stdout, exit status 1.
+* Invalid value: one line `Error: invalid argument <position>: <value>`
+  on stderr (the first invalid value in argument order, with its 1-based
+  position; an empty argument is shown as `""`), nothing on stdout, exit status 1.
 * Wrong number of arguments: one line
   `Error: invalid arguments (usage: ...)` on stderr, nothing on stdout,
   exit status 1.
