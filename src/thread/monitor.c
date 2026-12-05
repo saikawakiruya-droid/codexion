@@ -11,9 +11,10 @@ static int	check_coder(t_simulation *simulation, t_coder *coder)
 
 	pthread_mutex_lock(&coder->state_mutex);
 	last = coder->last_start;
-	now = now_microseconds();
+	now = now_nanoseconds();
 	pthread_mutex_unlock(&coder->state_mutex);
-	return (now - last > (long long)simulation->params.time_to_burnout * 1000LL
+	return (now - last
+		> (long long)simulation->params.time_to_burnout * NS_PER_MS
 		&& log_burnout(coder));
 }
 

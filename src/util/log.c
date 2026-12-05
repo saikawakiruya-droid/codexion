@@ -1,7 +1,7 @@
 #include "internal.h"
 
 /*
-** simulation_mutex を持った状態で呼ぶ。timestamp = now_microseconds() は
+** simulation_mutex を持った状態で呼ぶ。timestamp = now_nanoseconds() は
 ** 臨界区間の中で読むので、出力する時刻が戻ることはない。
 ** "has taken a dongle" を `takes` 行と、そのあとに message を、このコーダー
 ** とこの時刻で1つのローカルバッファに組み立て、バッファなしの write() 1回で
@@ -30,7 +30,7 @@ void	log_state(t_coder *coder, const char *message)
 	simulation = coder->simulation;
 	pthread_mutex_lock(&simulation->simulation_mutex);
 	if (!simulation->stop)
-		write_lines(coder, now_microseconds(), message, 0);
+		write_lines(coder, now_nanoseconds(), message, 0);
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
@@ -48,7 +48,7 @@ void	log_debugging(t_coder *coder)
 	pthread_mutex_lock(&simulation->simulation_mutex);
 	if (!simulation->stop)
 	{
-		write_lines(coder, now_microseconds(), "is debugging", 0);
+		write_lines(coder, now_nanoseconds(), "is debugging", 0);
 		coder->compiles++;
 		if (coder->compiles == simulation->params.number_of_compiles_required)
 			simulation->finished_count++;
@@ -79,9 +79,9 @@ bool	log_burnout(t_coder *coder)
 	pthread_mutex_lock(&coder->state_mutex);
 	last = coder->last_start;
 	pthread_mutex_unlock(&coder->state_mutex);
-	now = now_microseconds();
+	now = now_nanoseconds();
 	if (!simulation->stop && now - last
-		> (long long)simulation->params.time_to_burnout * 1000LL)
+		> (long long)simulation->params.time_to_burnout * NS_PER_MS)
 	{
 		simulation->stop = 1;
 		write_lines(coder, now, "burned out", 0);
@@ -104,7 +104,7 @@ long long	log_take(t_coder *coder)
 
 	simulation = coder->simulation;
 	pthread_mutex_lock(&simulation->simulation_mutex);
-	now = now_microseconds();
+	now = now_nanoseconds();
 	if (!simulation->stop)
 	{
 		pthread_mutex_lock(&coder->state_mutex);

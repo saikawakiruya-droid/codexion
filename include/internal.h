@@ -13,6 +13,9 @@
 
 # include "codexion.h"
 
+/* ミリ秒をナノ秒にする倍率。時刻はすべてナノ秒の整数で持つ。 */
+# define NS_PER_MS 1000000LL
+
 /* モニタースレッドの見回り間隔(マイクロ秒)。 */
 # define MONITOR_PERIOD_MICROSECONDS 500
 
@@ -25,8 +28,8 @@ bool				simulation_stopped(t_simulation *simulation);
 void				simulation_set_stop(t_simulation *simulation);
 
 /* util/time.c */
-long long			now_microseconds(void);
-void				microseconds_to_timespec(long long microseconds,
+long long			now_nanoseconds(void);
+void				nanoseconds_to_timespec(long long microseconds,
 						struct timespec *result);
 
 /* thread/event.c */

@@ -191,6 +191,16 @@ compile 1回分まるごと取られてはならない。緊急の隣人のリ�
 報告されない。眠り(compile、debug、refactor)はコーダーのイベントでの時間指定
 待ちなので、シミュレーション終了と同時に終わる。
 
+### 時刻の表し方
+
+時刻はすべて `long long` のナノ秒で持ち、`clock_gettime(CLOCK_REALTIME)` で
+取得する。判定の途中では何も丸めない。ミリ秒になるのはログを出力するときだけで、
+引数の `time_to_*` は使う場所で一度だけナノ秒にする。`CLOCK_REALTIME` を使うのは、
+`pthread_cond_timedwait` が期限を既定でこの時計で解釈するためで、`CLOCK_MONOTONIC`
+に必要な `pthread_condattr_setclock` は許可関数にない。そのため、期限は
+`timespec` に分けるだけで `pthread_cond_timedwait` にそのまま渡せる。
+1970 年からのナノ秒数を符号付き 64bit で持つので、2262 年 4 月まで溢れない。
+
 ### ログの直列化
 
 全出力は1つの mutex を通る。各行は完全に整形したバッファの1回の `write()` で

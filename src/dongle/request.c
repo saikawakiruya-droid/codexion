@@ -68,8 +68,8 @@ void	coder_release(t_coder *coder)
 	simulation = coder->simulation;
 	pair_dongle_ids(coder, dongle_ids);
 	lock_dongles(simulation, dongle_ids, 2);
-	available = now_microseconds()
-		+ (long long)simulation->params.dongle_cooldown * 1000LL;
+	available = now_nanoseconds()
+		+ (long long)simulation->params.dongle_cooldown * NS_PER_MS;
 	dongle = &simulation->dongles[coder->left];
 	dongle->held = 0;
 	dongle->available_at = available;

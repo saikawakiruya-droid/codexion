@@ -513,3 +513,21 @@ push の前に、作業ブランチの最新を develop にマージ(0507f8c)し
 **公開前の点検**(cc_space の方針どおり): 作者・コミッターは全件 GitHub の noreply アドレス。コミットメッセージにセッション URL・
 メールアドレス・ローカルパスなし。ファイルの履歴にあるローカルパスは伏せ字(`/mnt/c/Users/<user>/...`)だけ。課題 PDF は .gitignore で除外。
 **注意**: public にする場合は、docs/ の会話ログ・調査記録もそのまま公開される。その前にもう一度点検する。
+
+## 2026-12-06: 時刻を gettimeofday(µs)から clock_gettime(CLOCK_REALTIME)(ns)に変える
+
+**決定**(ユーザー指示): 内部の時刻をすべてナノ秒(`long long`)にする。取得は `clock_gettime(CLOCK_REALTIME)`。
+`now_microseconds` を `now_nanoseconds` に、`microseconds_to_timespec` を `nanoseconds_to_timespec` に改名。
+ミリ秒の引数は `NS_PER_MS`(1000000LL)でナノ秒にし、ログの表示だけ `/ NS_PER_MS` でミリ秒に切り捨てる。
+モニターの見回り間隔(`usleep` の引数)は µs のまま(`usleep` が µs を取るため)。
+符号付き 64bit のナノ秒は 2262 年 4 月まで溢れない(README に記載)。
+
+**理由**: 実スレッドでのシミュレーションなので、環境が返せる最大の分解能を保ちたい。分解能を落とすと、負荷による burnout の
+出方やタイミングの揺らぎを観察して原因を調べる、という実スレッドを使う意味が薄れる。`gettimeofday` はカーネルの ns の時刻を
+µs に切り捨てて返すので、判定の前に情報が落ちていた。また `pthread_cond_timedwait` の期限は `timespec`(ns)なので、
+内部も ns なら期限をそのまま渡せ、変換が単純になる。
+時計を `CLOCK_REALTIME` にしたのは、`timedwait` が期限を既定でこの時計で解釈するため。`CLOCK_MONOTONIC` にするには
+`pthread_condattr_setclock` が必要だが許可関数にない(docs/research/2026-12-06_timestamp-precision.md の第4節)。
+**検討した代替案**: `gettimeofday`(µs)のまま(判定の前に ns を µs に落とす。`gettimeofday` は非推奨)/
+`CLOCK_MONOTONIC` + `pthread_condattr_setclock`(許可関数外)/ 単調時計で計測して `timedwait` の期限だけ壁時計で作る(複雑で、待機中の飛びは防げない)。
+**残る弱点**: `CLOCK_REALTIME` は NTP や手動変更で飛びうる。これは `gettimeofday` のときと同じで、この変更では変わらない。
