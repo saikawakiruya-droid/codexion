@@ -27,10 +27,10 @@ number_of_compiles_required dongle_cooldown fifo|edf)"
 int		parse_arguments(int argc, char **argv, t_params *params);
 
 /* setup/init.c */
-int		simulation_initialize(t_simulation *simulation);
+bool	simulation_initialize(t_simulation *simulation);
 void	simulation_destroy(t_simulation *simulation);
 
 /* thread/run.c */
-int		simulation_run(t_simulation *simulation);
+bool	simulation_run(t_simulation *simulation);
 
 #endif

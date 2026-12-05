@@ -195,7 +195,7 @@ if (ok > 0) destroy(A);
 ```
 monitor スレッド作成 → coder スレッド n 本作成 → open_gate() → monitor を join → coder を join
 ```
-コーダーの作成に失敗したら `stop` を立てて、それでも `open_gate` を呼ぶ(待機中のスレッドを解放して正常に join するため)。モニターの作成に失敗したときは、まだコーダーが1本もいないので、何もせず即 `return 1`(`stop` も `open_gate` も join も無し)。`i` は「作れたスレッド数」で、join は `while (i-- > 0)` で作れた分だけ。
+コーダーの作成に失敗したら `stop` を立てて、それでも `open_gate` を呼ぶ(待機中のスレッドを解放して正常に join するため)。モニターの作成に失敗したときは、まだコーダーが1本もいないので、何もせず即 `false` を返す(`stop` も `open_gate` も join も無し)。`i` は「作れたスレッド数」で、join は `while (i-- > 0)` で作れた分だけ。
 
 ### ゲート(スタートの号砲): `wait_gate` / `open_gate`
 

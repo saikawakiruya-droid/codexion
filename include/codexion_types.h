@@ -2,6 +2,7 @@
 # define CODEXION_TYPES_H
 
 # include <pthread.h>
+# include <stdbool.h>
 
 /* ドングル1本の行列に入る要求の数。欲しがるのは両隣の2人だけ。 */
 # define QUEUE_CAPACITY 2

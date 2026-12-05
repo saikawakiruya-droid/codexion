@@ -92,5 +92,5 @@ bool	coder_acquire(t_coder *coder)
 	}
 	if (result == 1)
 		notify_neighbours(coder);
-	return (result);
+	return (result == 1);
 }
