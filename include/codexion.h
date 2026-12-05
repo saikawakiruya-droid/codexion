@@ -8,7 +8,7 @@
 
 /* main.c が標準エラーに出すメッセージ。書式は "Error: <メッセージ>\n"。 */
 # define ERROR_FORMAT "Error: %s\n"
-# define ERROR_INVALID_VALUE_FORMAT "Error: invalid argument: %s\n"
+# define ERROR_INVALID_VALUE_FORMAT "Error: invalid argument %d: %s\n"
 # define EMPTY_VALUE "\"\""
 # define ERROR_INITIALIZATION "initialisation failed"
 # define ERROR_THREAD_CREATION "thread creation failed"
