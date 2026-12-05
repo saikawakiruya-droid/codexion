@@ -26,7 +26,7 @@ static void	compile_debug_refactor(t_coder *coder)
 	long long	start;
 
 	params = &coder->simulation->params;
-	start = log_take(coder);
+	start = log_compile_start(coder);
 	sleep_until(coder, start + (long long)params->time_to_compile * NS_PER_MS);
 	log_debugging(coder);
 	coder_release(coder);

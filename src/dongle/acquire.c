@@ -31,7 +31,7 @@ static long long	check_take(t_coder *coder, long long now)
 
 /*
 ** 2本を同時に取り(保持と待機をしない)、両方の行列から要求を取り下げる。
-** コンパイル開始時刻は、"is compiling" を出すときに log_take() が記録する。
+** コンパイル開始時刻は、"is compiling" を出すときに log_compile_start() が記録する。
 */
 static void	take_dongles(t_coder *coder)
 {
@@ -92,5 +92,5 @@ bool	coder_acquire(t_coder *coder)
 	}
 	if (result == 1)
 		notify_neighbours(coder);
-	return (result);
+	return (result == 1);
 }

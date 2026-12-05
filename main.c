@@ -19,6 +19,7 @@ int	main(int argc, char **argv)
 {
 	t_simulation	simulation;
 	int				status;
+	bool			completed;
 
 	memset(&simulation, 0, sizeof(simulation));
 	status = parse_arguments(argc, argv, &simulation.params);
@@ -26,11 +27,11 @@ int	main(int argc, char **argv)
 		return (fail(ERROR_USAGE));
 	if (status > 0)
 		return (bad_value(status, argv[status]));
-	if (simulation_initialize(&simulation))
+	if (!simulation_initialize(&simulation))
 		return (fail(ERROR_INITIALIZATION));
-	status = simulation_run(&simulation);
+	completed = simulation_run(&simulation);
 	simulation_destroy(&simulation);
-	if (status)
+	if (!completed)
 		return (fail(ERROR_THREAD_CREATION));
 	return (0);
 }

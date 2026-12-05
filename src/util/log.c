@@ -62,7 +62,7 @@ void	log_debugging(t_coder *coder)
 ** 期限を過ぎていそうなコーダーについてモニターが呼ぶ。期限は
 ** simulation_mutex の区間の中でもう一度確かめる。その間にコーダーが
 ** "is compiling" を出して新しいコンパイル開始時刻を記録している
-** かもしれないため(log_take を参照)。まだ過ぎていれば、停止と burnout の
+** かもしれないため(log_compile_start を参照)。まだ過ぎていれば、停止と burnout の
 ** 出力を不可分に行う。他のログ行はすべて同じ mutex の下で `stop` を
 ** 確かめるので、これが必ず最終行になる。burnout したら true を返す。
 */
@@ -97,7 +97,7 @@ bool	log_burnout(t_coder *coder)
 ** コンパイル開始時刻(last_start。モニターが読み、edf の期限に使う)
 ** としても記録する。その時刻を返す。
 */
-long long	log_take(t_coder *coder)
+long long	log_compile_start(t_coder *coder)
 {
 	t_simulation	*simulation;
 	long long		now;

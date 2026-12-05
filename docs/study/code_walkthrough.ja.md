@@ -195,7 +195,7 @@ if (ok > 0) destroy(A);
 ```
 monitor スレッド作成 → coder スレッド n 本作成 → open_gate() → monitor を join → coder を join
 ```
-コーダーの作成に失敗したら `stop` を立てて、それでも `open_gate` を呼ぶ(待機中のスレッドを解放して正常に join するため)。モニターの作成に失敗したときは、まだコーダーが1本もいないので、何もせず即 `return 1`(`stop` も `open_gate` も join も無し)。`i` は「作れたスレッド数」で、join は `while (i-- > 0)` で作れた分だけ。
+コーダーの作成に失敗したら `stop` を立てて、それでも `open_gate` を呼ぶ(待機中のスレッドを解放して正常に join するため)。モニターの作成に失敗したときは、まだコーダーが1本もいないので、何もせず即 `false` を返す(`stop` も `open_gate` も join も無し)。`i` は「作れたスレッド数」で、join は `while (i-- > 0)` で作れた分だけ。
 
 ### ゲート(スタートの号砲): `wait_gate` / `open_gate`
 
@@ -248,7 +248,7 @@ while (coder_acquire(coder))      // 取れたら true、停止なら false
 
 | 順 | コード | 意味 |
 |---|---|---|
-| 1 | `start = log_take(coder)` | `last_start` 更新 + `has taken a dongle`×2 + `is compiling` を**1回の write** で出力 |
+| 1 | `start = log_compile_start(coder)` | `last_start` 更新 + `has taken a dongle`×2 + `is compiling` を**1回の write** で出力 |
 | 2 | `sleep_until(start + compile)` | compile 中(stop が立てば途中で抜ける) |
 | 3 | `log_debugging(coder)` | `is debugging` 出力 + **回数カウント** + 全員達成なら `stop=1` |
 | 4 | `coder_release(coder)` | ドングルを返す(クールダウン設定 + 隣人を起こす) |
@@ -256,7 +256,7 @@ while (coder_acquire(coder))      // 取れたら true、停止なら false
 | 6 | `log_state("is refactoring")` → `sleep_until(now + refactor)` | refactor 中 |
 
 ポイント:
-- **burnout の基準は「compile を開始した時刻」**(`last_start`)。`log_take` の中で更新される。
+- **burnout の基準は「compile を開始した時刻」**(`last_start`)。`log_compile_start` の中で更新される。
 - compile の回数は**debug 開始時**にカウント(= compile 終了の瞬間)。
 - **時刻は絶対時刻(µs)で持つ**。`sleep` を単純に重ねると誤差が積み上がるため、`start + 期間` の「期限」に対して待つ。
 
@@ -452,14 +452,14 @@ unlock(simulation_mutex);
 
 | 関数 | 出力 | 追加の処理 |
 |---|---|---|
-| `log_take` | `has taken a dongle`×2 + `is compiling` | `last_start = now` |
+| `log_compile_start` | `has taken a dongle`×2 + `is compiling` | `last_start = now` |
 | `log_debugging` | `is debugging` | `compiles++`、必要数に達したら `finished_count++`、全員達成なら `stop=1` |
 | `log_state` | 任意のメッセージ(`is refactoring` など) | なし |
 | `log_burnout` | `burned out` | `stop=1`(まだ stop でなく期限超過のときだけ)。戻り値 `bool`: 出力して stop を立てたら `true`。`check_coder` の戻り値になり、monitor の走査を止める |
 
 ### lock の順序(デッドロック防止)
 
-`log_take` と `log_burnout` はどちらも **`simulation_mutex` → `state_mutex`** の順。逆順で取る関数が無いので循環しない。
+`log_compile_start` と `log_burnout` はどちらも **`simulation_mutex` → `state_mutex`** の順。逆順で取る関数が無いので循環しない。
 また `attempt` は dongle の mutex を持ったまま `simulation_stopped`(`simulation_mutex`)を呼ぶので、**dongle mutex → `simulation_mutex`** の順もある。こちらも逆順で取る箇所が無いので循環しない。
 
 ### 1回の `write` でまとめて出す理由
@@ -482,7 +482,7 @@ unlock(simulation_mutex);
              D0:{c0,c3} D1:{c0,c1} D2:{c1,c2} D3:{c2,c3}   各先頭は c0,c0,c2,c2
              started=1 → 全員起床
 
-c0: attempt → D0,D1 とも空き・先頭が自分 → take → log_take (t=0) → compile 開始
+c0: attempt → D0,D1 とも空き・先頭が自分 → take → log_compile_start (t=0) → compile 開始
 c2: 同様に D2,D3 を取る
 c1: D1 は held、先頭も c0 → check_take = -1 → event_wait(無期限)で寝る
 c3: 同様に寝る

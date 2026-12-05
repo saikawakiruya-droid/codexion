@@ -22,7 +22,7 @@
   - _Requirements: 2.3, 2.4, 2.5, 7.3_
 - [x] 2.2 ログを実装する(`src/util/log.c`, `src/util/log_format.c`)
   - `simulation_mutex` の中で時刻を取り、`stop` を確認し、1回の `write()` で出す。行の整形は `src/util/log_format.c` の `log_format_line` に分ける
-  - `log_take`: 取得2行 + `is compiling` を同じ時刻で1回の `write()` にまとめ、同じ区間で `last_start` を記録する(2026-10-22 に1回の write へ変更)
+  - `log_compile_start`: 取得2行 + `is compiling` を同じ時刻で1回の `write()` にまとめ、同じ区間で `last_start` を記録する(2026-10-22 に1回の write へ変更)
   - `log_burnout`: 期限を再確認し、`stop = 1` と `burned out` を同じ区間で行う
   - _Requirements: 5.4, 5.5, 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
 - [x] 2.3 自前の二分ヒープを実装する(`src/dongle/heap.c`, `src/dongle/heap_operations.c`)
