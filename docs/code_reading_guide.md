@@ -50,7 +50,7 @@ main
 ```
 wait_gate
 while (coder_acquire)          ← 2本取れたら 1、止まったら 0
-    log_take                   "has taken a dongle" ×2 + "is compiling"、last_start を記録
+    log_compile_start                   "has taken a dongle" ×2 + "is compiling"、last_start を記録
     sleep_until(compile)
     log_debugging              "is debugging"、compiles++、全員達成なら stop
     coder_release              2本を机に戻す(クールダウン開始)、両隣を起こす
@@ -176,7 +176,7 @@ t_simulation ─┬─ params          引数(ms のまま)
 だから **stop を立てた行が必ず最後の行**になり、burnout のあとに別の行が出ることはない。
 
 `log_burnout` が期限を**もう一度**確かめる理由: モニターが `check_coder` で「過ぎている」と見てから
-`simulation_mutex` を取るまでの間に、コーダーが `log_take` でコンパイルを始めて `last_start` を更新しているかもしれないため。
+`simulation_mutex` を取るまでの間に、コーダーが `log_compile_start` でコンパイルを始めて `last_start` を更新しているかもしれないため。
 
 モニターは止まったら `notify_all` で全員の event を起こす([monitor.c:20-27](../src/thread/monitor.c#L20-L27))。
 眠っているコーダーが起きて stop に気づき、ループを抜けて join される。
@@ -186,7 +186,7 @@ t_simulation ─┬─ params          引数(ms のまま)
 - 1回の出力でまとめる行は最大3行(`has taken a dongle` ×2 + `is compiling`)。ローカルバッファに組み立てて `write` 1回
   ([log.c:11-24](../src/util/log.c#L11-L24))。printf を使わないのは、バッファリングと、mutex を持つ時間を短くするため
 - 時刻は mutex の中で読む → 出力される時刻が前後しない
-- `log_take` は出力と同じ時刻を `last_start` に記録する → ログの "is compiling" の時刻と burnout 判定の基準が一致する
+- `log_compile_start` は出力と同じ時刻を `last_start` に記録する → ログの "is compiling" の時刻と burnout 判定の基準が一致する
 
 ### 4.8 コーダーが1人のとき — [coder.c:7-21](../src/thread/coder.c#L7-L21)
 
@@ -217,7 +217,7 @@ event.mutex は他を持たずに単独で取る
 - ドングル2本は必ず番号の昇順で取る:`pair_dongle_ids` が昇順に並べ([request.c:4-13](../src/dongle/request.c#L4-L13))、`lock_dongles` がその順で lock([dongle.c:8-15](../src/dongle/dongle.c#L8-L15))。
   最後のコーダーは左が N-1、右が 0 なので、ここで入れ替わるのが要点
 - ドングル → simulation_mutex:`attempt` の中の `simulation_stopped`([acquire.c:56](../src/dongle/acquire.c#L56))
-- simulation_mutex → state_mutex:`log_take`、`log_burnout`
+- simulation_mutex → state_mutex:`log_compile_start`、`log_burnout`
 
 ---
 

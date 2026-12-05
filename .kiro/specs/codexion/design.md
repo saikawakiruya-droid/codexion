@@ -52,7 +52,7 @@ graph TB
         C1[coder i]
     end
     C1 -->|lock both, enqueue, check_take| D[dongle i and i+1<br/>mutex, held, available_at, heap]
-    C1 -->|log_take, log_state| Log[simulation_mutex<br/>stop, output, gate]
+    C1 -->|log_compile_start, log_state| Log[simulation_mutex<br/>stop, output, gate]
     C1 -->|event_wait| Ev[own event<br/>mutex, condition, flag]
     C1 -->|notify| EvN[neighbour events]
     Monitor[monitor thread] -->|read under state_mutex| St[coder state<br/>last_start]
@@ -113,7 +113,7 @@ src/
 │   └── acquire.c       # 取得判定(check_take)と待機ループ(coder_acquire)
 └── util/
     ├── time.c          # now_microseconds(), µs → timespec
-    ├── log.c           # simulation_mutex 下の1回の write()(write_lines)、log_take / log_state / log_burnout
+    ├── log.c           # simulation_mutex 下の1回の write()(write_lines)、log_compile_start / log_state / log_burnout
     └── log_format.c       # 1行の整形(log_format_line、最大 LOG_LINE_MAX バイト)。出力はしない
 Makefile                # NAME/all/clean/fclean/re、obj/ にサブフォルダごとに分割コンパイル
 README.md, README.ja.md
@@ -146,7 +146,7 @@ stateDiagram-v2
     [*] --> Gate
     Gate --> Lone: n == 1
     Gate --> Acquire: n >= 2
-    Acquire --> Compile: 2本取得 (log_take: taken x2 + compiling)
+    Acquire --> Compile: 2本取得 (log_compile_start: taken x2 + compiling)
     Acquire --> [*]: 停止 (要求を取り下げ)
     Compile --> Debug: time_to_compile 後 is debugging + compiles++(全員そろえば stop)→ 2本返却
     Debug --> Refactor: time_to_debug 後 is refactoring
@@ -190,7 +190,7 @@ flowchart TD
 | 1.8 | 先頭の `+` 1つを受理 | parse | `parse_unsigned_int` | — |
 | 2.1 | 1コーダー = 1スレッド | run, coder | `simulation_run`, `coder_routine` | 開始 |
 | 2.2 | 全員同時開始、last_start 初期値 | run | `open_gate`, `wait_gate` | 開始 |
-| 2.3 | 2本保持でコンパイル | coder, log | `compile_debug_refactor`, `log_take` | サイクル |
+| 2.3 | 2本保持でコンパイル | coder, log | `compile_debug_refactor`, `log_compile_start` | サイクル |
 | 2.4 | is debugging → 返却 → debug | coder, request | `coder_release` | サイクル |
 | 2.5 | debug → refactor | coder | `sleep_until` | サイクル |
 | 2.6 | refactor 後すぐ要求 | coder, request | `coder_acquire`, `coder_enqueue` | サイクル |
@@ -217,11 +217,11 @@ flowchart TD
 | 5.3 | 独立したモニター | monitor | `monitor_routine` | モニター |
 | 5.4 | burnout で停止 | log | `log_burnout`(`stop = 1`) | モニター |
 | 5.5 | burned out は1行 | log | `stop` を同じ臨界区間で確認 | モニター |
-| 5.6 | 直前のコンパイル開始と競合しない | log | `log_burnout` の再確認、`log_take` | モニター |
+| 5.6 | 直前のコンパイル開始と競合しない | log | `log_burnout` の再確認、`log_compile_start` | モニター |
 | 5.7 | burnout = 0 | monitor | `check_coder` | モニター |
 | 6.1 | 5形式 | log, log_format | `log_format_line` | — |
 | 6.2 | 1回の write、mutex で直列化 | log | `write_lines`, `simulation_mutex` | — |
-| 6.3 | taken x2 + compiling を1回で | log | `log_take` | サイクル |
+| 6.3 | taken x2 + compiling を1回で | log | `log_compile_start` | サイクル |
 | 6.4 | 時刻の単調性 | log | 時刻を `simulation_mutex` 内で取得 | — |
 | 6.5 | 停止後ログなし | log | `stop` 確認 | — |
 | 6.6 | バッファなし出力 | log | `write(2)` | — |
@@ -301,11 +301,11 @@ void		wait_stop(t_coder *coder);
 ### log
 ```c
 void		log_state(t_coder *coder, const char *message);   /* stop でなければ1行 */
-long long	log_take(t_coder *coder);                     /* taken x2 + compiling を1回の write、last_start を記録 */
+long long	log_compile_start(t_coder *coder);                     /* taken x2 + compiling を1回の write、last_start を記録 */
 int			log_burnout(t_coder *coder);                  /* 期限を再確認し、stop = 1 と burned out を同じ臨界区間で */
 ```
 - すべて `simulation_mutex` を持ち、その中で `now_microseconds()` を読み、`stop` を確認してから、`write_lines()`(static)がローカルバッファ(`LOG_LINE_MAX * 3`)に `log_format_line()`(`src/util/log_format.c`)で行を組み立て、`write(1, ...)` 1回で出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても `simulation_mutex` を持つ時間が短く済む。
-- `log_take` は同じ臨界区間で `state_mutex` を取り `last_start = now` を書く。コンパイル開始時刻 = `is compiling` の時刻 = edf の次の期限の基準。
+- `log_compile_start` は同じ臨界区間で `state_mutex` を取り `last_start = now` を書く。コンパイル開始時刻 = `is compiling` の時刻 = edf の次の期限の基準。
 
 ### heap / heap_operations
 ```c
@@ -330,7 +330,7 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 
 ### coder
 - `coder_routine`: `wait_gate` → n == 1 なら `lone_coder` → それ以外は `while (coder_acquire(coder)) compile_debug_refactor(coder);`。
-- `compile_debug_refactor`: `log_take` → `sleep_until(start + time_to_compile)` → `log_debugging`(is debugging + 回数、全員そろえば stop)→ `coder_release` → `sleep_until(+time_to_debug)` → `log_state("is refactoring")` → `sleep_until(+time_to_refactor)`。
+- `compile_debug_refactor`: `log_compile_start` → `sleep_until(start + time_to_compile)` → `log_debugging`(is debugging + 回数、全員そろえば stop)→ `coder_release` → `sleep_until(+time_to_debug)` → `log_state("is refactoring")` → `sleep_until(+time_to_refactor)`。
 - `lone_coder`: ドングル0を `held = 1` にして `has taken a dongle` を出し、`wait_stop` で停止まで待ち、`held = 0` に戻す。
 
 ### monitor
@@ -350,7 +350,7 @@ void	coder_release(t_coder *coder);   /* held = 0, available_at = now + dongle_c
 | `t_params` | 8引数(`scheduler` は `t_scheduler`) | 初期化後は読み取りのみ |
 | `t_coder` | `index`, `left`, `right` | 初期化後は不変 |
 | | `queued` | 自分の両ドングルの mutex(登録・削除は両方のロック下) |
-| | `last_start` | 書き込みは `simulation_mutex` + `state_mutex` 下(本人の `log_take`、開始前の `open_gate`)。モニターは `state_mutex` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
+| | `last_start` | 書き込みは `simulation_mutex` + `state_mutex` 下(本人の `log_compile_start`、開始前の `open_gate`)。モニターは `state_mutex` 下で読む。本人は edf の優先度計算で無ロックで読む(書くのは本人だけなので競合しない) |
 | | `compiles` | `simulation_mutex`(本人の `log_debugging` だけが読み書き) |
 | | `event`, `thread`, `simulation` | — |
 | `t_simulation` | `stop`, `started`, `finished_count` | `simulation_mutex` |
