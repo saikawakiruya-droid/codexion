@@ -219,6 +219,19 @@ coder that printed `is compiling` in the meantime is not reported. Sleeps
 (compile, debug, refactor) are timed waits on the coder's event, so they end
 as soon as the simulation stops.
 
+### Time representation
+
+All times are kept as nanoseconds in a `long long`, read with
+`clock_gettime(CLOCK_REALTIME)`. Nothing is rounded while the program
+decides: milliseconds appear only when a log line is printed, and the
+`time_to_*` arguments are converted to nanoseconds once, where they are
+used. `CLOCK_REALTIME` is used because `pthread_cond_timedwait` interprets
+its deadline with that clock by default, and `pthread_condattr_setclock`
+(needed for `CLOCK_MONOTONIC`) is not an allowed function. The deadline is
+therefore passed to `pthread_cond_timedwait` as it is, only split into a
+`timespec`. A signed 64-bit count of nanoseconds since 1970 does not
+overflow until April 2262.
+
 ### Log serialisation
 
 All output goes through one mutex. Each line is one `write()` of a fully
