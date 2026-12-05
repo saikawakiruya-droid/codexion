@@ -27,14 +27,14 @@ static void	compile_debug_refactor(t_coder *coder)
 
 	params = &coder->simulation->params;
 	start = log_take(coder);
-	sleep_until(coder, start + (long long)params->time_to_compile * 1000LL);
+	sleep_until(coder, start + (long long)params->time_to_compile * NS_PER_MS);
 	log_debugging(coder);
 	coder_release(coder);
-	sleep_until(coder, now_microseconds()
-		+ (long long)params->time_to_debug * 1000LL);
+	sleep_until(coder, now_nanoseconds()
+		+ (long long)params->time_to_debug * NS_PER_MS);
 	log_state(coder, "is refactoring");
-	sleep_until(coder, now_microseconds()
-		+ (long long)params->time_to_refactor * 1000LL);
+	sleep_until(coder, now_nanoseconds()
+		+ (long long)params->time_to_refactor * NS_PER_MS);
 }
 
 void	*coder_routine(void *argument)

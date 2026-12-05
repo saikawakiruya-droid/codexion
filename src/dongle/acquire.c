@@ -60,7 +60,7 @@ static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 	}
 	else
 	{
-		*wake = check_take(coder, now_microseconds());
+		*wake = check_take(coder, now_nanoseconds());
 		if (*wake == 0)
 		{
 			take_dongles(coder);

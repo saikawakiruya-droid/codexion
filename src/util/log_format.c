@@ -26,7 +26,7 @@ static int	put_number(char *buffer, long long number)
 }
 
 /*
-** このコーダーの絶対時刻 timestamp(マイクロ秒)のログ1行
+** このコーダーの絶対時刻 timestamp(ナノ秒)のログ1行
 ** "timestamp_in_ms X message\n" を buffer に組み立てる。buffer には
 ** LOG_LINE_MAX バイトの余裕が必要。ここでは出力しない。行の長さを返す。
 */
@@ -37,7 +37,7 @@ int	log_format_line(char *buffer, t_coder *coder, long long timestamp,
 	int	i;
 
 	length = put_number(buffer,
-			(timestamp - coder->simulation->start) / 1000);
+			(timestamp - coder->simulation->start) / NS_PER_MS);
 	buffer[length++] = ' ';
 	length += put_number(buffer + length, coder->index + 1);
 	buffer[length++] = ' ';

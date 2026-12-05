@@ -39,7 +39,7 @@ static void	open_gate(t_simulation *simulation)
 	int		count;
 	int		i;
 
-	simulation->start = now_microseconds();
+	simulation->start = now_nanoseconds();
 	count = simulation->params.number_of_coders;
 	i = 0;
 	while (i < count)
