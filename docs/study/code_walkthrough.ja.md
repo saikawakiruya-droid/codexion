@@ -80,7 +80,7 @@ typedef struct s_request { long long key; long long sequence; int id; } t_reques
 ```c
 typedef struct s_heap { t_request *data; int size; int capacity; } t_heap;
 ```
-配列ベースの最小ヒープ。**容量は常に 2**(1本のドングルを欲しがるのは両隣の2人だけだから)。
+配列ベースの最小ヒープ。**容量は常に 2**(1本のドングルを欲しがるのは両隣の2人だけだから)。この値は定数 `QUEUE_CAPACITY`(`codexion_types.h`)で、確保量・各ヒープの開始位置・`capacity` の3か所(init.c)が同じ定数を使う。
 
 ```c
 typedef struct s_dongle {

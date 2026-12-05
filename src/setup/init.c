@@ -9,9 +9,9 @@ static void	fill_one(t_simulation *simulation, int i)
 	coder = &simulation->coders[i];
 	dongle->held = 0;
 	dongle->available_at = 0;
-	dongle->queue.data = simulation->request_pool + 2 * (long)i;
+	dongle->queue.data = simulation->request_pool + QUEUE_CAPACITY * (long)i;
 	dongle->queue.size = 0;
-	dongle->queue.capacity = 2;
+	dongle->queue.capacity = QUEUE_CAPACITY;
 	coder->index = i;
 	coder->queued = 0;
 	coder->left = i;
@@ -97,7 +97,8 @@ int	simulation_initialize(t_simulation *simulation)
 	count = (size_t)simulation->params.number_of_coders;
 	simulation->dongles = malloc(sizeof(t_dongle) * count);
 	simulation->coders = malloc(sizeof(t_coder) * count);
-	simulation->request_pool = malloc(sizeof(t_request) * 2 * count);
+	simulation->request_pool = malloc(sizeof(t_request) * QUEUE_CAPACITY
+			* count);
 	if (!simulation->dongles || !simulation->coders
 		|| !simulation->request_pool || initialize_global(simulation))
 	{
