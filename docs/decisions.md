@@ -548,3 +548,15 @@ stop の確認と出力が同じ区間なので、stop 後に `is compiling` が
 **結果**: ビルド(-Wall -Wextra -Werror)・test(args, behaviour, liveness)・sanitize(tsan 含む)合格。200人 edf/fifo と5人 edf を
 各3回で、ログの時刻の逆戻りは 0。200人の終了は ~1608ms で変化なし。
 **注意**: 2本のドングル mutex を持ったまま write() するようになった。両隣は元々そのドングルを待つので影響は小さい。
+
+## 2026-12-08: develop を main に反映する(提出前の点検のため)
+
+**決定**(ユーザー指示): `develop`(`11993d8`)を `main` にマージ(`0679bc5`)した。手順は 2026-11-01 の記録と同じ。
+衝突したソース(`main.c`、`src/`、`include/`)は `develop` の版を採用し、提出物以外(`test/`、`docs/`、`.kiro/`)を消して、
+コメントをすべて取り除いた。`docs/pre_submission_checklist.md` だけは `main` に残す(ユーザー許可)。
+README は自動でマージでき、1行目の 42 ログイン名は残った。
+
+**確認**: コメントを除いた版と `develop` の版をプリプロセスして比べ、全ファイルで空白以外が一致。コメント除去のスクリプトは、
+前回の `main`(55c5b91)を7ファイルでバイト単位まで再現した。`-Wall -Wextra -Werror` でビルドでき、2回目の `make` は再リンクしない。
+`make -C test`(args、behaviour、liveness)と `make -C test sanitize` が `main` で合格。`test/` は確認後に消してコミットしていない。
+**未確認**: norminette と valgrind はこの環境に無いので実行していない(提出前に 42 の環境で行う)。
