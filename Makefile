@@ -5,7 +5,9 @@ CFLAGS		= -Wall -Wextra -Werror -pthread
 INCLUDES	= -Iinclude
 
 OBJ_DIR		= obj
-HEADERS		= include/codexion.h include/codexion_types.h include/internal.h
+HEADERS		= include/codexion.h \
+			  include/codexion_types.h \
+			  include/internal.h
 
 SRCS		= main.c \
 			  src/setup/parse.c \
@@ -17,6 +19,7 @@ SRCS		= main.c \
 			  src/util/time.c \
 			  src/util/log.c \
 			  src/util/log_format.c \
+			  src/util/log_write.c \
 			  src/dongle/heap.c \
 			  src/dongle/heap_operations.c \
 			  src/dongle/priority.c \

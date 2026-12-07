@@ -94,6 +94,7 @@ typedef struct s_simulation
 	long long			start;
 	int					stop;
 	int					started;
+	int					write_failed;
 	long long			sequence;
 	pthread_mutex_t		simulation_mutex;
 	pthread_cond_t		gate;

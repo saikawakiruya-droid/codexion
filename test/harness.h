@@ -18,6 +18,18 @@ typedef struct s_run
 	int		timed_out;	/* killed by the timeout */
 }	t_run;
 
+/* Where the standard output of the child goes (see run_prog_ex). */
+# define OUT_CAPTURE 0		/* a temporary file, as run_prog() does */
+# define OUT_CLOSED 1		/* file descriptor 1 is closed */
+# define OUT_FULL 2			/* /dev/full: every write fails with ENOSPC */
+# define OUT_BROKEN_PIPE 3	/* a pipe nobody reads: SIGPIPE on write */
+
+typedef struct s_run_opts
+{
+	int		out;		/* one of the OUT_* values */
+	long	as_limit;	/* RLIMIT_AS in bytes for the child, 0 = none */
+}	t_run_opts;
+
 /* Expected outcome of a simulation run. */
 # define EXPECT_ANY 0
 # define EXPECT_DONE 1
@@ -44,6 +56,14 @@ typedef struct s_case
 ** could be run (whatever its exit status), -1 otherwise.
 */
 int		run_prog(const char *bin, char **args, int timeout_s, t_run *r);
+
+/*
+** Same as run_prog(), with the standard output redirected and/or the memory
+** of the child limited as described by opts. stdout is not captured unless
+** opts->out is OUT_CAPTURE (r->out is then empty).
+*/
+int		run_prog_ex(const char *bin, char **args, int timeout_s,
+			const t_run_opts *opts, t_run *r);
 void	run_free(t_run *r);
 
 /*
