@@ -40,7 +40,10 @@ make re     # 再ビルド
 時間はすべてミリ秒。`scheduler` は `fifo` か `edf`。
 
 ```sh
-./codexion 5 800 200 100 100 7 0 edf
+./codexion 5 800 200 100 100 7 0 edf   # 全員が 7 回 compile したら終了
+./codexion 4 310 200 100 100 10 0 edf  # 条件が厳しすぎて burnout する
+./codexion 1 800 200 200 200 5 0 fifo  # ドングルが1本だけ: burnout する
+./codexion 5 800 200 100 100 7 0 lifo  # 不正な scheduler: エラー、終了コード 1
 ```
 
 出力は1行ごとに `timestamp_in_ms coder_id state`。state は

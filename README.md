@@ -39,7 +39,10 @@ make re     # full rebuild
 All times are in milliseconds; `scheduler` is `fifo` or `edf`.
 
 ```sh
-./codexion 5 800 200 100 100 7 0 edf
+./codexion 5 800 200 100 100 7 0 edf   # ends when everyone compiled 7 times
+./codexion 4 310 200 100 100 10 0 edf  # parameters too tight: a coder burns out
+./codexion 1 800 200 200 200 5 0 fifo  # one dongle only: the coder burns out
+./codexion 5 800 200 100 100 7 0 lifo  # invalid scheduler: error, status 1
 ```
 
 Each line of output is `timestamp_in_ms coder_id state`, where the state is
