@@ -560,3 +560,30 @@ README は自動でマージでき、1行目の 42 ログイン名は残った�
 前回の `main`(55c5b91)を7ファイルでバイト単位まで再現した。`-Wall -Wextra -Werror` でビルドでき、2回目の `make` は再リンクしない。
 `make -C test`(args、behaviour、liveness)と `make -C test sanitize` が `main` で合格。`test/` は確認後に消してコミットしていない。
 **未確認**: norminette と valgrind はこの環境に無いので実行していない(提出前に 42 の環境で行う)。
+
+## 2026-12-08: ログの write が失敗したら止めて、終了コード 1 にする
+
+**決定**(ユーザー指示): ログの `write` が失敗したら、シミュレーションを止めて終了コード 1 で終わる。
+- `src/util/log_write.c` の `log_write_all()` を追加: `write` が途中までしか書かなかったら残りを書き直し、`EINTR` もやり直す。
+  0 バイトやほかのエラーなら `false`。
+- `write_lines`(log.c)が `false` を受けたら `simulation->write_failed = 1` と `stop = 1` を、`simulation_mutex` を持ったまま立てる。
+  ほかのログ関数は `stop` を見て何も出さず、モニターが全コーダーを起こして、全スレッドが終わる。
+- `main` が `simulation.write_failed` を見て、stderr に `Error: write failed` を出し、終了コード 1 で終わる。
+- `log_write_all` を別ファイルにしたのは、`log.c` が Norm の「1ファイル5関数」を超えるため。
+
+**理由**: ログが出せないシミュレーションは意味がない。以前は失敗を黙って捨てていて、標準出力を閉じても `/dev/full` でも終了コード 0 だった。
+**検討した代替案**: 無視して続ける(失敗に気づけない)/ `ft_putstr_fd` 風に1文字ずつ書く(課題は Libft 不可で自作になるうえ、
+`write` が1行あたり約25回になる。`simulation_mutex` を持つ時間が伸びて、WSL の `/mnt/c`(1回約 0.4 ms)では1行10 ms 近くかかり burnout の原因になる)。
+**限界**: パイプの読み手がいないときの `SIGPIPE` はプロセスごと終了する(シェルでは 141)。`signal` は許可関数にないので防げない。
+テスト(`test_edge`)は、この動きが変わらないことだけを記録する。
+
+**確認**: 閉じた標準出力と `/dev/full`、6通りの引数で、終了コード 1 と `Error: write failed` ちょうど1行。修正前のコードでは同じテストが12件失敗した。
+境界値(1人・2人・0・`INT_MAX`・`+5`・`007`)、不正引数、メモリ不足(`RLIMIT_AS`)も確認。valgrind(memcheck・helgrind・drd)は 2026-12-08 時点で
+エラー 0・リーク 0。norminette は 42 ヘッダ以外のエラー 0。
+
+## 2026-12-08: README を、サブエージェントによる突き合わせの結果で直す
+
+**決定**(ユーザー指示): PDF・README・コードを別々のサブエージェントに読ませ、お互いの報告を突き合わせさせた(結果は NG 0 件)。
+README の不一致を直した: `time_to_burnout` = 0 の説明(「compile していないコーダーは」が不正確)、`last_compile_start` → `last_start`。
+足した説明: `initialisation failed` / `thread creation failed` / `write failed`、先頭の 0、巨大な `number_of_coders`、
+達成後も compile を続けること、burnout の報告遅れ(約 0.5 ms)、write の失敗の扱い、`SIGPIPE`。

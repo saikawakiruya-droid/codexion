@@ -63,7 +63,8 @@ src/dongle/
   dongle.c                2本まとめて lock/unlock、隣人への通知
 src/util/
   log.c, log_format.c     排他付きログ出力
-  time.c                  時刻(マイクロ秒)
+  log_write.c             write() の全部書き(部分書き込み・EINTR のやり直し)
+  time.c                  時刻(ナノ秒)
 ```
 
 **おすすめの読み順**: `codexion_types.h` → `main.c` → `parse.c` → `init.c` → `run.c` → `coder.c` → `acquire.c`/`request.c` → `heap*.c` → `event.c` → `monitor.c` → `log*.c`
@@ -143,7 +144,8 @@ memset(0) → parse_arguments → simulation_initialize → simulation_run → s
 ```
 - `memset` でゼロ初期化するので、`stop`/`started` などは 0 から始まる。
 - `parse_arguments` の戻り値: **負 = 個数違い**、**正 = 不正な引数の位置**(`argv[status]` をそのままエラー表示に使える)、0 = OK。`bad_value` は `Error: invalid argument <位置>: <値>` を stderr に出す(同じ値が並んでも、どの位置が不正か分かる。空文字は `""` と表示)。
-- 終了コード: 不正入力・初期化失敗・スレッド作成失敗は 1。シミュレーションが走ったら burnout でも 0。
+- 終了コード: 不正入力・初期化失敗・スレッド作成失敗・**ログの write 失敗(`Error: write failed`)**は 1。シミュレーションが走ってログも書けたら burnout でも 0。
+- ログの write が失敗すると `write_lines` が `write_failed` と `stop` を立てる。全スレッドが終わったあと、`main` が `simulation.write_failed` を見て `Error: write failed` を出す。
 
 ### `parse_arguments()`(parse.c:45)
 
@@ -464,7 +466,14 @@ unlock(simulation_mutex);
 
 ### 1回の `write` でまとめて出す理由
 
-`write_lines` は `has taken a dongle`×2 と `is compiling` を**バッファに連結して1回の `write(1, ...)`** で出す。同じタイムスタンプで連続3行にでき、他の行が間に入らない。
+`write_lines` は `has taken a dongle`×2 と `is compiling` を**バッファに連結して `log_write_all`**(通常は1回の `write(1, ...)`)で出す。同じタイムスタンプで連続3行にでき、他の行が間に入らない。
+
+### `log_write_all()` と write の失敗(log_write.c)
+
+- `write` が途中までしか書かなかったら残りを書き直し、シグナルで中断(`EINTR`)されたらやり直す。0 バイトや他のエラーなら `false`。
+- 1文字ずつ書く案は採らない: `write` が約25倍になり、`simulation_mutex` を持つ時間が伸びて burnout の原因になる。
+- `false` なら `write_lines` が `write_failed = 1`・`stop = 1` にする(ログが出せないシミュレーションに意味はないため)。
+- `SIGPIPE`(パイプの読み手がいない)はプロセスごと終了する。`signal` は許可関数にないので防げない。
 
 ### `log_format_line()`(log_format.c:28)
 
