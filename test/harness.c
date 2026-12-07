@@ -1,10 +1,12 @@
 #define _GNU_SOURCE
 #include "harness.h"
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -27,8 +29,41 @@ static char	*slurp(FILE *f, size_t *len)
 	return (buf);
 }
 
-int	run_prog(const char *bin, char **args, int timeout_s, t_run *r)
+/* In the child: put the chosen target on file descriptor 1. */
+static void	child_stdout(int mode, FILE *captured, int pipe_write)
 {
+	int	fd;
+
+	if (mode == OUT_CLOSED)
+		close(1);
+	else if (mode == OUT_FULL)
+	{
+		fd = open("/dev/full", O_WRONLY);
+		dup2(fd, 1);
+		close(fd);
+	}
+	else if (mode == OUT_BROKEN_PIPE)
+		dup2(pipe_write, 1);
+	else
+		dup2(fileno(captured), 1);
+}
+
+/* In the child: limit the address space (bytes), 0 = no limit. */
+static void	child_limit(long as_limit)
+{
+	struct rlimit	rl;
+
+	if (as_limit <= 0)
+		return ;
+	rl.rlim_cur = (rlim_t)as_limit;
+	rl.rlim_max = (rlim_t)as_limit;
+	setrlimit(RLIMIT_AS, &rl);
+}
+
+int	run_prog_ex(const char *bin, char **args, int timeout_s,
+		const t_run_opts *opts, t_run *r)
+{
+	int		pipefd[2];
 	FILE	*out;
 	FILE	*err;
 	char	*argv[16];
@@ -50,17 +85,28 @@ int	run_prog(const char *bin, char **args, int timeout_s, t_run *r)
 	err = tmpfile();
 	if (!out || !err)
 		return (-1);
+	pipefd[0] = -1;
+	pipefd[1] = -1;
+	if (opts->out == OUT_BROKEN_PIPE)
+	{
+		if (pipe(pipefd) != 0)
+			return (-1);
+		close(pipefd[0]);
+	}
 	pid = fork();
 	if (pid < 0)
 		return (-1);
 	if (pid == 0)
 	{
-		dup2(fileno(out), 1);
+		child_stdout(opts->out, out, pipefd[1]);
 		dup2(fileno(err), 2);
+		child_limit(opts->as_limit);
 		alarm((unsigned)timeout_s);
 		execv(bin, argv);
 		_exit(127);
 	}
+	if (pipefd[1] >= 0)
+		close(pipefd[1]);
 	waitpid(pid, &wst, 0);
 	if (WIFEXITED(wst))
 		r->status = WEXITSTATUS(wst);
@@ -76,6 +122,13 @@ int	run_prog(const char *bin, char **args, int timeout_s, t_run *r)
 	if (!r->out || !r->err)
 		return (-1);
 	return (0);
+}
+
+int	run_prog(const char *bin, char **args, int timeout_s, t_run *r)
+{
+	static const t_run_opts	plain = {OUT_CAPTURE, 0};
+
+	return (run_prog_ex(bin, args, timeout_s, &plain, r));
 }
 
 void	run_free(t_run *r)

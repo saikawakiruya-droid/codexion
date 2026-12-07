@@ -3,7 +3,7 @@
 # The test programs are written in C and built into build/.
 #
 #   make            build and run the default suite (args, behaviour,
-#                   liveness x RUNS, default 3)
+#                   edge, liveness x RUNS, default 3)
 #   make liveness   only the liveness matrix (RUNS=20 for the full check)
 #   make sanitize   ASan/LSan/UBSan and TSan builds on representative
 #                   scenarios
@@ -19,7 +19,7 @@ TCFLAGS		= -Wall -Wextra -Werror -std=gnu11 -O1
 RUNS		?= 3
 
 COMMON		= harness.c check_log.c
-TESTS		= test_args test_behaviour test_liveness test_sanitize
+TESTS		= test_args test_behaviour test_edge test_liveness test_sanitize
 TBINS		= $(addprefix $(BUILD)/, $(TESTS))
 
 all: test
@@ -27,6 +27,7 @@ all: test
 test: bin $(TBINS)
 	$(BUILD)/test_args $(BIN)
 	$(BUILD)/test_behaviour $(BIN)
+	$(BUILD)/test_edge $(BIN)
 	$(BUILD)/test_liveness $(BIN) $(RUNS)
 
 liveness: bin $(BUILD)/test_liveness
