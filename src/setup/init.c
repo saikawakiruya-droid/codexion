@@ -90,13 +90,12 @@ void	simulation_destroy(t_simulation *simulation)
 
 bool	simulation_initialize(t_simulation *simulation)
 {
-	size_t	count;
+	size_t	n;
 
-	count = (size_t)simulation->params.number_of_coders;
-	simulation->dongles = malloc(sizeof(t_dongle) * count);
-	simulation->coders = malloc(sizeof(t_coder) * count);
-	simulation->request_pool = malloc(sizeof(t_request) * QUEUE_CAPACITY
-			* count);
+	n = (size_t)simulation->params.number_of_coders;
+	simulation->dongles = malloc(sizeof(t_dongle) * n);
+	simulation->coders = malloc(sizeof(t_coder) * n);
+	simulation->request_pool = malloc(sizeof(t_request) * QUEUE_CAPACITY * n);
 	if (!simulation->dongles || !simulation->coders
 		|| !simulation->request_pool || !initialize_global(simulation))
 	{
@@ -106,7 +105,7 @@ bool	simulation_initialize(t_simulation *simulation)
 		return (false);
 	}
 	simulation->initialized_count = 0;
-	while (simulation->initialized_count < (int)count)
+	while (simulation->initialized_count < (int)n)
 	{
 		if (!initialize_one(simulation, simulation->initialized_count))
 		{
