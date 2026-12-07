@@ -4,9 +4,12 @@
 ** simulation_mutex を持った状態で呼ぶ。timestamp = now_nanoseconds() は
 ** 臨界区間の中で読むので、出力する時刻が戻ることはない。
 ** "has taken a dongle" を `takes` 行と、そのあとに message を、このコーダー
-** とこの時刻で1つのローカルバッファに組み立て、バッファなしの write() 1回で
-** 出す。臨界区間1回につきシステムコール1回なので、出力先が遅くても
-** simulation_mutex を持つ時間が短く済む。
+** とこの時刻で1つのローカルバッファに組み立て、log_write_all() で出す
+** (通常は write() 1回)。臨界区間1回につきシステムコール1回なので、
+** 出力先が遅くても simulation_mutex を持つ時間が短く済む。
+** 書けなかったら(閉じた標準出力、ディスク満杯など)、ログが出せない
+** シミュレーションに意味はないので、write_failed を立てて stop にする。
+** main が標準エラーに1行出して終了コード 1 で終わる。
 */
 static void	write_lines(t_coder *coder, long long timestamp,
 	const char *message, int takes)
@@ -19,8 +22,11 @@ static void	write_lines(t_coder *coder, long long timestamp,
 		length += log_format_line(buffer + length, coder, timestamp,
 				"has taken a dongle");
 	length += log_format_line(buffer + length, coder, timestamp, message);
-	if (write(1, buffer, length) < 0)
-		return ;
+	if (!log_write_all(buffer, length))
+	{
+		coder->simulation->write_failed = 1;
+		coder->simulation->stop = 1;
+	}
 }
 
 void	log_state(t_coder *coder, const char *message)

@@ -19,6 +19,7 @@ SRCS		= main.c \
 			  src/util/time.c \
 			  src/util/log.c \
 			  src/util/log_format.c \
+			  src/util/log_write.c \
 			  src/dongle/heap.c \
 			  src/dongle/heap_operations.c \
 			  src/dongle/priority.c \

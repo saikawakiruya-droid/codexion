@@ -33,5 +33,7 @@ int	main(int argc, char **argv)
 	simulation_destroy(&simulation);
 	if (!completed)
 		return (fail(ERROR_THREAD_CREATION));
+	if (simulation.write_failed)
+		return (fail(ERROR_WRITE));
 	return (0);
 }

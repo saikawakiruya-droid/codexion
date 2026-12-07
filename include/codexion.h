@@ -12,6 +12,7 @@
 # define EMPTY_VALUE "\"\""
 # define ERROR_INITIALIZATION "initialisation failed"
 # define ERROR_THREAD_CREATION "thread creation failed"
+# define ERROR_WRITE "write failed"
 
 /* 引数の個数が違うときの usage(出力は1行。ソースだけ \ で改行する)。 */
 # define ERROR_USAGE "invalid arguments (usage: ./codexion number_of_coders \

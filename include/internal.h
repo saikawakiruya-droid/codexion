@@ -38,13 +38,14 @@ void				event_wait(t_event *event, long long until);
 void				sleep_until(t_coder *coder, long long until);
 void				wait_stop(t_coder *coder);
 
-/* util/log.c, util/log_format.c */
+/* util/log.c, util/log_format.c, util/log_write.c */
 void				log_state(t_coder *coder, const char *message);
 void				log_debugging(t_coder *coder);
 bool				log_burnout(t_coder *coder);
 void				log_compile_start(t_coder *coder);
 int					log_format_line(char *buffer, t_coder *coder,
 						long long timestamp, const char *message);
+bool				log_write_all(const char *buffer, int length);
 
 /* dongle/heap.c, dongle/heap_operations.c */
 void				heap_sift_up(t_heap *heap, int i);
