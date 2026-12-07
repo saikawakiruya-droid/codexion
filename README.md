@@ -62,9 +62,9 @@ Output: one line per state change, `timestamp_in_ms X <state>`, with states
     `dongle_cooldown` = 0: the phase takes no time;
   * `number_of_compiles_required` = 0: every coder has already compiled
     "at least 0 times", so the simulation ends at once without any output.
-* Invalid value: one line `Error: invalid argument: <value>` on stderr
-  (the first invalid value in argument order; an empty argument is shown
-  as `""`), nothing on stdout, exit status 1.
+* Invalid value: one line `Error: invalid argument <position>: <value>`
+  on stderr (the first invalid value in argument order, with its 1-based
+  position; an empty argument is shown as `""`), nothing on stdout, exit status 1.
 * Wrong number of arguments: one line
   `Error: invalid arguments (usage: ...)` on stderr, nothing on stdout,
   exit status 1.
@@ -211,6 +211,19 @@ monitor checks the deadline again inside the output critical section, so a
 coder that printed `is compiling` in the meantime is not reported. Sleeps
 (compile, debug, refactor) are timed waits on the coder's event, so they end
 as soon as the simulation stops.
+
+### Time representation
+
+All times are kept as nanoseconds in a `long long`, read with
+`clock_gettime(CLOCK_REALTIME)`. Nothing is rounded while the program
+decides: milliseconds appear only when a log line is printed, and the
+`time_to_*` arguments are converted to nanoseconds once, where they are
+used. `CLOCK_REALTIME` is used because `pthread_cond_timedwait` interprets
+its deadline with that clock by default, and `pthread_condattr_setclock`
+(needed for `CLOCK_MONOTONIC`) is not an allowed function. The deadline is
+therefore passed to `pthread_cond_timedwait` as it is, only split into a
+`timespec`. A signed 64-bit count of nanoseconds since 1970 does not
+overflow until April 2262.
 
 ### Log serialisation
 

@@ -15,13 +15,13 @@ void	event_wait(t_event *event, long long until)
 
 	pthread_mutex_lock(&event->mutex);
 	if (until >= 0)
-		microseconds_to_timespec(until, &deadline);
+		nanoseconds_to_timespec(until, &deadline);
 	result = 0;
 	while (!event->flag && result != ETIMEDOUT)
 	{
 		if (until < 0)
 			result = pthread_cond_wait(&event->condition, &event->mutex);
-		else if (now_microseconds() >= until)
+		else if (now_nanoseconds() >= until)
 			result = ETIMEDOUT;
 		else
 			result = pthread_cond_timedwait(&event->condition,
@@ -34,7 +34,7 @@ void	event_wait(t_event *event, long long until)
 void	sleep_until(t_coder *coder, long long until)
 {
 	while (!simulation_stopped(coder->simulation)
-		&& now_microseconds() < until)
+		&& now_nanoseconds() < until)
 		event_wait(&coder->event, until);
 }
 

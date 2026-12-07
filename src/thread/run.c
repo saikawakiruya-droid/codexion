@@ -8,9 +8,9 @@ void	wait_gate(t_simulation *simulation)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
-int	simulation_stopped(t_simulation *simulation)
+bool	simulation_stopped(t_simulation *simulation)
 {
-	int	stop;
+	bool	stop;
 
 	pthread_mutex_lock(&simulation->simulation_mutex);
 	stop = simulation->stop;
@@ -31,7 +31,7 @@ static void	open_gate(t_simulation *simulation)
 	int		count;
 	int		i;
 
-	simulation->start = now_microseconds();
+	simulation->start = now_nanoseconds();
 	count = simulation->params.number_of_coders;
 	i = 0;
 	while (i < count)
@@ -54,7 +54,7 @@ static void	open_gate(t_simulation *simulation)
 	pthread_mutex_unlock(&simulation->simulation_mutex);
 }
 
-int	simulation_run(t_simulation *simulation)
+bool	simulation_run(t_simulation *simulation)
 {
 	t_coder	*coders;
 	int		i;
@@ -63,7 +63,7 @@ int	simulation_run(t_simulation *simulation)
 	coders = simulation->coders;
 	if (pthread_create(&simulation->monitor, NULL, monitor_routine,
 			simulation) != 0)
-		return (1);
+		return (false);
 	failed = 0;
 	i = 0;
 	while (i < simulation->params.number_of_coders && !failed)
@@ -80,5 +80,5 @@ int	simulation_run(t_simulation *simulation)
 	pthread_join(simulation->monitor, NULL);
 	while (i-- > 0)
 		pthread_join(coders[i].thread, NULL);
-	return (failed);
+	return (!failed);
 }

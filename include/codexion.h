@@ -7,7 +7,7 @@
 # include "codexion_types.h"
 
 # define ERROR_FORMAT "Error: %s\n"
-# define ERROR_INVALID_VALUE_FORMAT "Error: invalid argument: %s\n"
+# define ERROR_INVALID_VALUE_FORMAT "Error: invalid argument %d: %s\n"
 # define EMPTY_VALUE "\"\""
 # define ERROR_INITIALIZATION "initialisation failed"
 # define ERROR_THREAD_CREATION "thread creation failed"
@@ -18,9 +18,9 @@ number_of_compiles_required dongle_cooldown fifo|edf)"
 
 int		parse_arguments(int argc, char **argv, t_params *params);
 
-int		simulation_initialize(t_simulation *simulation);
+bool	simulation_initialize(t_simulation *simulation);
 void	simulation_destroy(t_simulation *simulation);
 
-int		simulation_run(t_simulation *simulation);
+bool	simulation_run(t_simulation *simulation);
 
 #endif

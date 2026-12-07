@@ -6,11 +6,11 @@ static int	fail(const char *message)
 	return (1);
 }
 
-static int	bad_value(const char *value)
+static int	bad_value(int position, const char *value)
 {
 	if (!value[0])
 		value = EMPTY_VALUE;
-	fprintf(stderr, ERROR_INVALID_VALUE_FORMAT, value);
+	fprintf(stderr, ERROR_INVALID_VALUE_FORMAT, position, value);
 	return (1);
 }
 
@@ -18,18 +18,19 @@ int	main(int argc, char **argv)
 {
 	t_simulation	simulation;
 	int				status;
+	bool			completed;
 
 	memset(&simulation, 0, sizeof(simulation));
 	status = parse_arguments(argc, argv, &simulation.params);
 	if (status < 0)
 		return (fail(ERROR_USAGE));
 	if (status > 0)
-		return (bad_value(argv[status]));
-	if (simulation_initialize(&simulation))
+		return (bad_value(status, argv[status]));
+	if (!simulation_initialize(&simulation))
 		return (fail(ERROR_INITIALIZATION));
-	status = simulation_run(&simulation);
+	completed = simulation_run(&simulation);
 	simulation_destroy(&simulation);
-	if (status)
+	if (!completed)
 		return (fail(ERROR_THREAD_CREATION));
 	return (0);
 }

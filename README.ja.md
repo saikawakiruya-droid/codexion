@@ -61,8 +61,8 @@ make re         # 再ビルド
     `dongle_cooldown` = 0: その段階は時間がかからない;
   * `number_of_compiles_required` = 0: 全員がすでに「0回以上」compile している
     ので、出力なしで即座に終了する。
-* 不正な値: stderr に1行 `Error: invalid argument: <値>`(引数の順で最初の
-  不正な値。空の引数は `""` と表示)、stdout には何も出さず、終了コード 1。
+* 不正な値: stderr に1行 `Error: invalid argument <番号>: <値>`(引数の順で最初の
+  不正な値と、その1始まりの位置。空の引数は `""` と表示)、stdout には何も出さず、終了コード 1。
 * 引数の個数違い: stderr に1行 `Error: invalid arguments (usage: ...)`、
   stdout には何も出さず、終了コード 1。
 * シミュレーションが実行された場合の終了コードは、burnout で終わっても全員が
@@ -184,6 +184,16 @@ compile 1回分まるごと取られてはならない。緊急の隣人のリ�
 セクション内で期限を再確認するので、その間に `is compiling` を出力したコーダーは
 報告されない。眠り(compile、debug、refactor)はコーダーのイベントでの時間指定
 待ちなので、シミュレーション終了と同時に終わる。
+
+### 時刻の表し方
+
+時刻はすべて `long long` のナノ秒で持ち、`clock_gettime(CLOCK_REALTIME)` で
+取得する。判定の途中では何も丸めない。ミリ秒になるのはログを出力するときだけで、
+引数の `time_to_*` は使う場所で一度だけナノ秒にする。`CLOCK_REALTIME` を使うのは、
+`pthread_cond_timedwait` が期限を既定でこの時計で解釈するためで、`CLOCK_MONOTONIC`
+に必要な `pthread_condattr_setclock` は許可関数にない。そのため、期限は
+`timespec` に分けるだけで `pthread_cond_timedwait` にそのまま渡せる。
+1970 年からのナノ秒数を符号付き 64bit で持つので、2262 年 4 月まで溢れない。
 
 ### ログの直列化
 

@@ -32,7 +32,7 @@ int	log_format_line(char *buffer, t_coder *coder, long long timestamp,
 	int	i;
 
 	length = put_number(buffer,
-			(timestamp - coder->simulation->start) / 1000);
+			(timestamp - coder->simulation->start) / NS_PER_MS);
 	buffer[length++] = ' ';
 	length += put_number(buffer + length, coder->index + 1);
 	buffer[length++] = ' ';

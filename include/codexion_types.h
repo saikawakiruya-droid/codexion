@@ -2,6 +2,9 @@
 # define CODEXION_TYPES_H
 
 # include <pthread.h>
+# include <stdbool.h>
+
+# define QUEUE_CAPACITY 2
 
 typedef enum e_scheduler
 {

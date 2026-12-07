@@ -1,13 +1,13 @@
 #include "internal.h"
 
-int	heap_push(t_heap *heap, t_request request)
+bool	heap_push(t_heap *heap, t_request request)
 {
 	if (heap->size >= heap->capacity)
-		return (1);
+		return (false);
 	heap->data[heap->size] = request;
 	heap->size++;
 	heap_sift_up(heap, heap->size - 1);
-	return (0);
+	return (true);
 }
 
 void	heap_remove(t_heap *heap, int id)

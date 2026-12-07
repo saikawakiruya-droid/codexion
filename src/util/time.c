@@ -1,16 +1,16 @@
 #include "internal.h"
 
-long long	now_microseconds(void)
+long long	now_nanoseconds(void)
 {
-	struct timeval	now;
+	struct timespec	now;
 
-	gettimeofday(&now, NULL);
-	return ((long long)now.tv_sec * 1000000LL + now.tv_usec);
+	clock_gettime(CLOCK_REALTIME, &now);
+	return ((long long)now.tv_sec * 1000000000LL + now.tv_nsec);
 }
 
-void	microseconds_to_timespec(long long microseconds,
+void	nanoseconds_to_timespec(long long nanoseconds,
 	struct timespec *result)
 {
-	result->tv_sec = microseconds / 1000000LL;
-	result->tv_nsec = (microseconds % 1000000LL) * 1000L;
+	result->tv_sec = nanoseconds / 1000000000LL;
+	result->tv_nsec = nanoseconds % 1000000000LL;
 }

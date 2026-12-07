@@ -1,6 +1,6 @@
 #include "internal.h"
 
-static int	request_before(t_request a, t_request b)
+static bool	request_before(t_request a, t_request b)
 {
 	if (a.key != b.key)
 		return (a.key < b.key);

@@ -10,7 +10,7 @@ static long long	edf_priority(t_coder *coder, long long sequence)
 {
 	(void)sequence;
 	return (coder->last_start
-		+ (long long)coder->simulation->params.time_to_burnout * 1000LL);
+		+ (long long)coder->simulation->params.time_to_burnout * NS_PER_MS);
 }
 
 t_priority_function	priority_function(t_scheduler scheduler)
