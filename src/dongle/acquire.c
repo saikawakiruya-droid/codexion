@@ -31,29 +31,36 @@ static long long	check_take(t_coder *coder, long long now)
 
 /*
 ** 2本を同時に取り(保持と待機をしない)、両方の行列から要求を取り下げる。
-** コンパイル開始時刻は、"is compiling" を出すときに log_compile_start() が記録する。
+** 取った時点がコンパイルの開始なので、開始時刻の記録と
+** "is compiling" の出力(log_compile_start)もここで行う。
+** 両ドングルと simulation_mutex を持った状態で呼ぶ。
 */
 static void	take_dongles(t_coder *coder)
 {
 	coder_dequeue(coder);
 	coder->simulation->dongles[coder->left].held = 1;
 	coder->simulation->dongles[coder->right].held = 1;
+	log_compile_start(coder);
 }
 
 /*
-** 両ドングルの mutex を持って1回判定する。
+** 両ドングルの mutex を持って1回判定する。stop の確認から取得・ログまでを
+** simulation_mutex の1つの区間で行う(stop 後に "is compiling" が出ない)。
 ** 2本取れたら 1、シミュレーションが止まったら 0(要求は取り下げる)、
 ** 待つ必要があれば 2 を返す。そのとき *wake にいつまで待つかを入れる
 ** (-1 は通知が来るまで)。
 */
 static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 {
-	int	result;
+	t_simulation	*simulation;
+	int				result;
 
-	lock_dongles(coder->simulation, dongle_ids, 2);
+	simulation = coder->simulation;
+	lock_dongles(simulation, dongle_ids, 2);
+	pthread_mutex_lock(&simulation->simulation_mutex);
 	*wake = -1;
 	result = 2;
-	if (simulation_stopped(coder->simulation))
+	if (simulation->stop)
 	{
 		coder_dequeue(coder);
 		result = 0;
@@ -67,7 +74,8 @@ static int	attempt(t_coder *coder, int *dongle_ids, long long *wake)
 			result = 1;
 		}
 	}
-	unlock_dongles(coder->simulation, dongle_ids, 2);
+	pthread_mutex_unlock(&simulation->simulation_mutex);
+	unlock_dongles(simulation, dongle_ids, 2);
 	return (result);
 }
 

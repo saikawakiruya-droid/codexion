@@ -248,7 +248,7 @@ while (coder_acquire(coder))      // 取れたら true、停止なら false
 
 | 順 | コード | 意味 |
 |---|---|---|
-| 1 | `start = log_compile_start(coder)` | `last_start` 更新 + `has taken a dongle`×2 + `is compiling` を**1回の write** で出力 |
+| 1 | `start = coder->last_start` | 取得の瞬間に `take_dongles` → `log_compile_start` が記録・出力済みの開始時刻を読む |
 | 2 | `sleep_until(start + compile)` | compile 中(stop が立てば途中で抜ける) |
 | 3 | `log_debugging(coder)` | `is debugging` 出力 + **回数カウント** + 全員達成なら `stop=1` |
 | 4 | `coder_release(coder)` | ドングルを返す(クールダウン設定 + 隣人を起こす) |
@@ -256,7 +256,7 @@ while (coder_acquire(coder))      // 取れたら true、停止なら false
 | 6 | `log_state("is refactoring")` → `sleep_until(now + refactor)` | refactor 中 |
 
 ポイント:
-- **burnout の基準は「compile を開始した時刻」**(`last_start`)。`log_compile_start` の中で更新される。
+- **burnout の基準は「compile を開始した時刻」**(`last_start`)。ドングルを取った瞬間(`attempt` の中の `take_dongles` → `log_compile_start`)に、`held = 1`・`last_start`・`has taken a dongle`×2 + `is compiling` の出力を、同じ時刻・1回の write・`simulation_mutex` の同じ区間で行う。
 - compile の回数は**debug 開始時**にカウント(= compile 終了の瞬間)。
 - **時刻は絶対時刻(µs)で持つ**。`sleep` を単純に重ねると誤差が積み上がるため、`start + 期間` の「期限」に対して待つ。
 

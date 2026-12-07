@@ -42,7 +42,7 @@ void				wait_stop(t_coder *coder);
 void				log_state(t_coder *coder, const char *message);
 void				log_debugging(t_coder *coder);
 bool				log_burnout(t_coder *coder);
-long long			log_compile_start(t_coder *coder);
+void				log_compile_start(t_coder *coder);
 int					log_format_line(char *buffer, t_coder *coder,
 						long long timestamp, const char *message);
 

@@ -531,3 +531,20 @@ push の前に、作業ブランチの最新を develop にマージ(0507f8c)し
 **検討した代替案**: `gettimeofday`(µs)のまま(判定の前に ns を µs に落とす。`gettimeofday` は非推奨)/
 `CLOCK_MONOTONIC` + `pthread_condattr_setclock`(許可関数外)/ 単調時計で計測して `timedwait` の期限だけ壁時計で作る(複雑で、待機中の飛びは防げない)。
 **残る弱点**: `CLOCK_REALTIME` は NTP や手動変更で飛びうる。これは `gettimeofday` のときと同じで、この変更では変わらない。
+
+## 2026-12-06: コンパイル開始の記録を、ドングルを取る瞬間に移す(取得・last_start・ログを同じ臨界区間で)
+
+**決定**(ユーザー指示): `attempt`(src/dongle/acquire.c)で、両ドングルの mutex に加えて `simulation_mutex` を持ち、
+stop の確認 → 取れるかの判定 → 取得(`held = 1`)→ `log_compile_start` までを1つの区間で行う。`log_compile_start` は
+mutex を取らず、`now` を1回読んで `last_start` の記録と `has taken a dongle`×2 + `is compiling` の出力(1回の write)に使う。
+`compile_debug_refactor` は開始時刻を `coder->last_start` から読む(自分のスレッドだけが書くので競合しない)。
+ロック順は 両ドングル mutex → `simulation_mutex` → `state_mutex` で、従来の順序と矛盾しない。
+
+**理由**: 取得とコンパイル開始は同じ瞬間なので、burnout の起点・ログの時刻・compile の終了の基準を1つの時刻にそろえたい。
+以前は取得の後、`unlock` と `simulation_mutex` の待ち(他のログ出力で混む)を挟んで時刻を読み直していたため、その分だけ開始が遅れていた。
+時刻の読み取りを `simulation_mutex` の内側に保つので、ログの時刻は前後に戻らない(取得時刻を mutex の外で読む案の問題)。
+stop の確認と出力が同じ区間なので、stop 後に `is compiling` が出ることもない(以前は取得済みで stop を見てから抜けていた)。
+**検討した代替案**: 今のまま(取得とログの間にずれが残る)/ 取得時に mutex の外で時刻を読み、あとでログに使う(ログ時刻が前後しうる)。
+**結果**: ビルド(-Wall -Wextra -Werror)・test(args, behaviour, liveness)・sanitize(tsan 含む)合格。200人 edf/fifo と5人 edf を
+各3回で、ログの時刻の逆戻りは 0。200人の終了は ~1608ms で変化なし。
+**注意**: 2本のドングル mutex を持ったまま write() するようになった。両隣は元々そのドングルを待つので影響は小さい。
