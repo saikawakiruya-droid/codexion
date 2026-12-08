@@ -38,6 +38,7 @@ bool				log_burnout(t_coder *coder);
 void				log_compile_start(t_coder *coder);
 int					log_format_line(char *buffer, t_coder *coder,
 						long long timestamp, const char *message);
+bool				log_write_all(const char *buffer, int length);
 
 void				heap_sift_up(t_heap *heap, int i);
 void				heap_sift_down(t_heap *heap, int i);

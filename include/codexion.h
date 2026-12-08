@@ -11,6 +11,7 @@
 # define EMPTY_VALUE "\"\""
 # define ERROR_INITIALIZATION "initialisation failed"
 # define ERROR_THREAD_CREATION "thread creation failed"
+# define ERROR_WRITE "write failed"
 
 # define ERROR_USAGE "invalid arguments (usage: ./codexion number_of_coders \
 time_to_burnout time_to_compile time_to_debug time_to_refactor \

@@ -11,8 +11,11 @@ static void	write_lines(t_coder *coder, long long timestamp,
 		length += log_format_line(buffer + length, coder, timestamp,
 				"has taken a dongle");
 	length += log_format_line(buffer + length, coder, timestamp, message);
-	if (write(1, buffer, length) < 0)
-		return ;
+	if (!log_write_all(buffer, length))
+	{
+		coder->simulation->write_failed = 1;
+		coder->simulation->stop = 1;
+	}
 }
 
 void	log_state(t_coder *coder, const char *message)
